@@ -1,0 +1,6 @@
+{
+  "name": "Nocibe Planning",
+  "description": "Suivi des heures de marche, planning prévisionnel d'entretien et génération de rapports PDF pour la centrale électrique NOCIBE.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

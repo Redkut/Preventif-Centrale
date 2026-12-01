@@ -1,0 +1,315 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNumber(val) {
+      return val is int || val is float;
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isValidStringList(val, maxItems) {
+      return val is list &&
+             val.size() <= maxItems &&
+             (val.size() == 0 || val[0] is string);
+    }
+
+    // Entity validation blueprints
+    function isValidPlantProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.plantName is string && data.plantName.size() >= 1 && data.plantName.size() <= 120 &&
+             data.lastReadingDate is string && data.lastReadingDate.size() >= 1 && data.lastReadingDate.size() <= 30 &&
+             data.planningStartYear is int && data.planningStartYear >= 2024 && data.planningStartYear <= 2040 &&
+             data.planningEndYear is int && data.planningEndYear >= data.planningStartYear && data.planningEndYear <= 2045 &&
+             isValidStringList(data.signatories, 10) &&
+             isValidStringList(data.diffusionList, 10) &&
+             data.seeded is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEquipment(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.orderNumber is int && data.orderNumber >= 1 && data.orderNumber <= 500 &&
+             data.code is string && data.code.size() >= 1 && data.code.size() <= 40 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.category in ['GTG', 'SDMO', 'AUXILIARY', 'COMPRESSOR', 'BOILER', 'OTHER'] &&
+             data.status in ['M', 'A', 'S'] &&
+             isNumber(data.currentHours) && data.currentHours >= 0 && data.currentHours <= 10000000 &&
+             isNumber(data.previousHours) && data.previousHours >= 0 && data.previousHours <= 10000000 &&
+             data.hasHourCounter is bool &&
+             data.fixedCounter is bool &&
+             isNumber(data.monthlyAvgHours) && data.monthlyAvgHours >= 0 && data.monthlyAvgHours <= 1000 &&
+             isNumber(data.lastMajorHours) && data.lastMajorHours >= 0 && data.lastMajorHours <= 10000000 &&
+             data.defectText is string && data.defectText.size() <= 400 &&
+             data.solutionText is string && data.solutionText.size() <= 400 &&
+             data.observationText is string && data.observationText.size() <= 400 &&
+             data.revisionEndMonth is string && data.revisionEndMonth.size() <= 20 &&
+             data.linkedOrderRef is string && data.linkedOrderRef.size() <= 80 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHourReading(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.readingDate is string && data.readingDate.size() >= 1 && data.readingDate.size() <= 30 &&
+             data.note is string && data.note.size() <= 300 &&
+             data.updatedCount is int && data.updatedCount >= 0 && data.updatedCount <= 200 &&
+             isNumber(data.totalGtgHours) && data.totalGtgHours >= 0 && data.totalGtgHours <= 100000000 &&
+             isNumber(data.totalSdmoHours) && data.totalSdmoHours >= 0 && data.totalSdmoHours <= 100000000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMaintenanceOverride(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.equipmentKey is string && data.equipmentKey.size() >= 1 && data.equipmentKey.size() <= 60 &&
+             data.year is int && data.year >= 2024 && data.year <= 2045 &&
+             data.month is int && data.month >= 1 && data.month <= 12 &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 60 &&
+             data.cellType in ['OVERDUE', 'MAJOR', 'DONE', 'INTERMEDIATE', 'MINOR', 'CLEAR'] &&
+             data.note is string && data.note.size() <= 300 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPurchaseOrder(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.orderNumber is int && data.orderNumber >= 1 && data.orderNumber <= 999 &&
+             data.daNumber is string && data.daNumber.size() <= 60 &&
+             data.lcNumber is string && data.lcNumber.size() <= 60 &&
+             data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 250 &&
+             data.status in ['LIVRE', 'PARTIEL', 'CONFIRME', 'EN_ATTENTE', 'ANNULE'] &&
+             data.observation is string && data.observation.size() <= 250 &&
+             data.linkedEquipment is string && data.linkedEquipment.size() <= 80 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDefectRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.orderNumber is int && data.orderNumber >= 1 && data.orderNumber <= 999 &&
+             data.equipmentName is string && data.equipmentName.size() >= 1 && data.equipmentName.size() <= 100 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 500 &&
+             data['service'] is string && data['service'].size() >= 1 && data['service'].size() <= 100 &&
+             data.observation is string && data.observation.size() <= 300 &&
+             data.status in ['OUVERT', 'EN_COURS', 'RESOLU'] &&
+             data.observedDate is string && data.observedDate.size() >= 1 && data.observedDate.size() <= 30 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // User-scoped collections
+    match /users/{userId} {
+
+      match /plantProfile/{profileId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(profileId);
+        allow create: if isOwner(userId) &&
+                         isValidId(profileId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'plantName', 'lastReadingDate',
+                           'planningStartYear', 'planningEndYear',
+                           'signatories', 'diffusionList', 'seeded',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'plantName', 'lastReadingDate',
+                           'planningStartYear', 'planningEndYear',
+                           'signatories', 'diffusionList', 'seeded',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPlantProfile(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(profileId) &&
+                         isValidPlantProfile(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'plantName', 'lastReadingDate',
+                           'planningStartYear', 'planningEndYear',
+                           'signatories', 'diffusionList', 'seeded',
+                           'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(profileId);
+      }
+
+      match /equipments/{equipmentId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(equipmentId);
+        allow create: if isOwner(userId) &&
+                         isValidId(equipmentId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'orderNumber', 'code', 'name', 'category', 'status',
+                           'currentHours', 'previousHours', 'hasHourCounter', 'fixedCounter',
+                           'monthlyAvgHours', 'lastMajorHours', 'defectText', 'solutionText',
+                           'observationText', 'revisionEndMonth', 'linkedOrderRef',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'orderNumber', 'code', 'name', 'category', 'status',
+                           'currentHours', 'previousHours', 'hasHourCounter', 'fixedCounter',
+                           'monthlyAvgHours', 'lastMajorHours', 'defectText', 'solutionText',
+                           'observationText', 'revisionEndMonth', 'linkedOrderRef',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidEquipment(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(equipmentId) &&
+                         isValidEquipment(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Action: weekly running-hours update
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'currentHours', 'previousHours', 'status', 'observationText', 'fixedCounter', 'updatedAt'
+                           ]) ||
+                           // Action: full technical sheet edit
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'orderNumber', 'code', 'name', 'category', 'status',
+                             'currentHours', 'previousHours', 'hasHourCounter', 'fixedCounter',
+                             'monthlyAvgHours', 'lastMajorHours', 'defectText', 'solutionText',
+                             'observationText', 'revisionEndMonth', 'linkedOrderRef', 'updatedAt'
+                           ])
+                         );
+        allow delete: if isOwner(userId) && isValidId(equipmentId);
+      }
+
+      match /hourReadings/{readingId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(readingId);
+        allow create: if isOwner(userId) &&
+                         isValidId(readingId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'readingDate', 'note', 'updatedCount',
+                           'totalGtgHours', 'totalSdmoHours', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'readingDate', 'note', 'updatedCount',
+                           'totalGtgHours', 'totalSdmoHours', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidHourReading(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(readingId) &&
+                         isValidHourReading(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'readingDate', 'note', 'updatedCount',
+                           'totalGtgHours', 'totalSdmoHours', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(readingId);
+      }
+
+      match /maintenanceOverrides/{overrideId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(overrideId);
+        allow create: if isOwner(userId) &&
+                         isValidId(overrideId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'equipmentKey', 'year', 'month',
+                           'label', 'cellType', 'note', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'equipmentKey', 'year', 'month',
+                           'label', 'cellType', 'note', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMaintenanceOverride(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(overrideId) &&
+                         isValidMaintenanceOverride(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'label', 'cellType', 'note', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(overrideId);
+      }
+
+      match /purchaseOrders/{orderId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(orderId);
+        allow create: if isOwner(userId) &&
+                         isValidId(orderId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'orderNumber', 'daNumber', 'lcNumber',
+                           'designation', 'status', 'observation', 'linkedEquipment',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'orderNumber', 'daNumber', 'lcNumber',
+                           'designation', 'status', 'observation', 'linkedEquipment',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPurchaseOrder(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(orderId) &&
+                         isValidPurchaseOrder(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'orderNumber', 'daNumber', 'lcNumber',
+                           'designation', 'status', 'observation', 'linkedEquipment', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(orderId);
+      }
+
+      match /defects/{defectId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(defectId);
+        allow create: if isOwner(userId) &&
+                         isValidId(defectId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'orderNumber', 'equipmentName', 'description',
+                           'service', 'observation', 'status', 'observedDate',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'orderNumber', 'equipmentName', 'description',
+                           'service', 'observation', 'status', 'observedDate',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidDefectRecord(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(defectId) &&
+                         isValidDefectRecord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'orderNumber', 'equipmentName', 'description',
+                           'service', 'observation', 'status', 'observedDate', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(defectId);
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">Nocibe Planning</string>
+    <string name="plant_official_title">CENTRALE ÉLECTRIQUE NOCIBE</string>
+    <string name="nav_dashboard">Synthèse</string>
+    <string name="nav_planning">Planning</string>
+    <string name="nav_equipment">Équipements</string>
+    <string name="nav_pdf">Rapport PDF</string>
+
+    <string name="subtitle_local_mode">Centrale Électrique NOCIBE • Hors-ligne</string>
+
+    <string name="action_weekly_reading">Relevé hebdo</string>
+    <string name="action_generate_pdf">Générer le rapport PDF</string>
+    <string name="action_share_pdf">Partager</string>
+    <string name="action_save_pdf">Enregistrer</string>
+    <string name="action_save">Enregistrer</string>
+    <string name="action_cancel">Annuler</string>
+    <string name="action_add">Ajouter</string>
+    <string name="action_retry">Réessayer</string>
+
+    <string name="cd_app_logo">Logo de la centrale électrique NOCIBE</string>
+    <string name="cd_weekly_reading">Ouvrir la saisie du relevé hebdomadaire</string>
+    <string name="cd_edit_item">Modifier cet élément</string>
+    <string name="cd_delete_item">Supprimer cet élément</string>
+    <string name="cd_close_dialog">Fermer</string>
+    <string name="cd_pdf_preview_page">Aperçu de la page du rapport PDF</string>
+</resources>
