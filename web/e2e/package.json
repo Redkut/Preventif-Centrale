@@ -1,0 +1,17 @@
+{
+  "name": "nocibe-web-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
+    "test:tier1": "node --test --test-concurrency=1 tests/tier1-functional.test.mjs",
+    "test:tier2": "node --test --test-concurrency=1 tests/tier2-edge-cases.test.mjs",
+    "test:tier3": "node --test --test-concurrency=1 tests/tier3-pairwise.test.mjs",
+    "test:tier4": "node --test --test-concurrency=1 tests/tier4-scenarios.test.mjs",
+    "test:harness": "node scripts/verify-harness.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}

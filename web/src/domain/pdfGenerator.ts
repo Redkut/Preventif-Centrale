@@ -9,6 +9,7 @@ import {
 } from '../types/nocibe';
 import {
   buildPlanningMatrix,
+  computeFamilyAvailability,
   formatHours,
   monthNameShort,
 } from './scheduleEngine';
@@ -36,34 +37,22 @@ export function generateNocibePdf(
   let currentY = 30;
   doc.setTextColor(15, 23, 42);
 
-  // 1. Synthèse des heures
+  // 1. Disponibilité par famille (sans cumul d'heures entre groupes)
   if (options.includeHoursSynthesis) {
-    const totalGtg = equipments
-      .filter((e) => e.category === 'GTG')
-      .reduce((acc, e) => acc + e.currentHours, 0);
-    const totalSdmo = equipments
-      .filter((e) => e.category === 'SDMO')
-      .reduce((acc, e) => acc + e.currentHours, 0);
+    const availability = computeFamilyAvailability(equipments);
 
     doc.setFontSize(12);
-    doc.text('1. Synthèse des Heures de Marche', 14, currentY);
+    doc.text('1. Disponibilité Opérationnelle par Famille', 14, currentY);
     currentY += 4;
 
     autoTable(doc, {
       startY: currentY,
-      head: [['Catégorie', 'Nombre', 'Total Heures Actuelles']],
-      body: [
-        [
-          'Groupes GTG (Hyundai)',
-          String(equipments.filter((e) => e.category === 'GTG').length),
-          formatHours(totalGtg),
-        ],
-        [
-          'Groupes SDMO',
-          String(equipments.filter((e) => e.category === 'SDMO').length),
-          formatHours(totalSdmo),
-        ],
-      ],
+      head: [['Famille', 'En marche / Total', 'Synthèse']],
+      body: availability.map((fam) => [
+        fam.label,
+        `${fam.runningCount} / ${fam.totalCount}`,
+        fam.summaryText,
+      ]),
       headStyles: { fillColor: [15, 61, 110] },
       margin: { left: 14, right: 14 },
     });
@@ -73,21 +62,26 @@ export function generateNocibePdf(
   // 2. État des équipements
   if (options.includeEquipmentStatus) {
     doc.setFontSize(12);
-    doc.text('2. État Détaillé des Équipements', 14, currentY);
+    doc.text('2. État Détaillé des Équipements & Dernières Maintenances', 14, currentY);
     currentY += 4;
 
     autoTable(doc, {
       startY: currentY,
-      head: [['Code', 'Équipement', 'Statut', 'Heures', 'Défaut / Observation']],
+      head: [['Code', 'Équipement', 'Statut', 'Cumul compteur', 'Dernière maint.', 'Observation']],
       body: equipments.map((e) => [
         e.code,
         e.name,
         EQUIPMENT_STATUS_LABELS[e.status],
-        e.hasHourCounter ? formatHours(e.currentHours) : 'N/A',
+        e.hasHourCounter ? `Cumul : ${formatHours(e.currentHours)}` : 'N/A',
+        e.lastMajorHours > 0 || e.lastMaintenanceDate
+          ? `${e.lastMajorHours > 0 ? formatHours(e.lastMajorHours) : '—'}${
+              e.lastMaintenanceDate ? ` (${e.lastMaintenanceDate})` : ''
+            }`
+          : '—',
         e.defectText !== 'RAS' ? `${e.defectText} — ${e.observationText}` : e.observationText,
       ]),
       headStyles: { fillColor: [15, 61, 110] },
-      styles: { fontSize: 8.5 },
+      styles: { fontSize: 8 },
       margin: { left: 14, right: 14 },
     });
     currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
@@ -120,7 +114,7 @@ export function generateNocibePdf(
       head: [
         [
           'Équipement',
-          'Heures',
+          'Cumul',
           ...months.map((m) => `${monthNameShort(m)} ${String(yearToShow).slice(-2)}`),
         ],
       ],
@@ -129,12 +123,37 @@ export function generateNocibePdf(
         r.currentHoursText,
         ...months.map((m) => {
           const c = r.cells[`${yearToShow}_${m}`];
-          return c?.subLabel ? `${c.label}\n${c.subLabel}` : (c?.label ?? '—');
+          if (!c || c.label === '—') return '—';
+          const parts = [c.gammeLabel || c.label];
+          if (c.occurrenceLabel) parts.push(c.occurrenceLabel);
+          if (c.subLabel) parts.push(c.subLabel);
+          return parts.join('\n');
         }),
       ]),
       headStyles: { fillColor: [15, 61, 110] },
-      styles: { fontSize: 7.5, halign: 'center' },
-      columnStyles: { 0: { halign: 'left', cellWidth: 48 } },
+      styles: { fontSize: 6.8, halign: 'center', valign: 'middle' },
+      columnStyles: { 0: { halign: 'left', cellWidth: 44 } },
+      didParseCell: (hookData) => {
+        if (hookData.section === 'body' && hookData.column.index >= 2) {
+          const row = rows[hookData.row.index];
+          const month = hookData.column.index - 1;
+          const cell = row?.cells[`${yearToShow}_${month}`];
+          if (!cell || cell.label === '—') return;
+          if (cell.cellType === 'DONE') {
+            hookData.cell.styles.fillColor = [107, 191, 59];
+            hookData.cell.styles.textColor = [255, 255, 255];
+          } else if (cell.cellType === 'OVERDUE') {
+            hookData.cell.styles.fillColor = [224, 36, 36];
+            hookData.cell.styles.textColor = [255, 255, 255];
+          } else if (cell.cellType === 'MAJOR') {
+            hookData.cell.styles.fillColor = [250, 204, 21];
+            hookData.cell.styles.textColor = [15, 23, 42];
+          } else if (cell.cellType === 'INTERMEDIATE') {
+            hookData.cell.styles.fillColor = [0, 156, 232];
+            hookData.cell.styles.textColor = [255, 255, 255];
+          }
+        }
+      },
       margin: { left: 10, right: 10 },
     });
     currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;

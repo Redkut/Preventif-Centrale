@@ -291,13 +291,44 @@ th {
   background: var(--primary);
 }
 
+.gantt-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.gantt-sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--card);
+  border-right: 2px solid var(--border);
+  min-width: 220px;
+}
+
+th.gantt-sticky-col {
+  background: var(--surface-var);
+  z-index: 3;
+}
+
+.gantt-section-row td {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  padding: 8px 12px;
+}
+
 .gantt-cell {
   text-align: center;
   font-weight: 700;
   font-size: 11px;
   cursor: pointer;
   border: 1px solid var(--border);
-  min-width: 56px;
+  min-width: 88px;
+  vertical-align: middle;
+  transition: transform 0.1s;
 }
 
 .gantt-cell:hover {

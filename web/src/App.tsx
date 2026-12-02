@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Calendar,
+  CalendarClock,
   FileText,
   LayoutDashboard,
   Moon,
@@ -12,9 +13,13 @@ import {
   resetStoreData,
   saveStoreData,
 } from './data/storage';
-import { monthNameShort } from './domain/scheduleEngine';
+import {
+  monthNameShort,
+  recordCompletedMaintenance,
+} from './domain/scheduleEngine';
 import { DashboardPage } from './pages/DashboardPage';
 import { EquipmentOrdersPage } from './pages/EquipmentOrdersPage';
+import { HistoryPage } from './pages/HistoryPage';
 import { PdfReportPage } from './pages/PdfReportPage';
 import { PlanningPage } from './pages/PlanningPage';
 import {
@@ -26,7 +31,7 @@ import {
   PurchaseOrder,
 } from './types/nocibe';
 
-type Tab = 'dashboard' | 'planning' | 'equipment' | 'pdf';
+type Tab = 'dashboard' | 'planning' | 'equipment' | 'history' | 'pdf';
 
 export function App() {
   const [data, setData] = useState<NocibeStoreData>(() => loadStoreData());
@@ -80,14 +85,13 @@ export function App() {
       equipments: prev.equipments.map((eq) => {
         if (eq.id !== ov.equipmentKey) return eq;
         if (ov.cellType === 'DONE') {
-          return {
-            ...eq,
-            lastMaintenanceDate: periodLabel,
-            lastMajorHours: eq.hasHourCounter ? eq.currentHours : eq.lastMajorHours,
-            observationText: ov.note
-              ? ov.note
-              : `Entretien effectué (${periodLabel})`,
-          };
+          return recordCompletedMaintenance(eq, {
+            tierType: 'MINOR',
+            gammeLabel: ov.gammeLabel || ov.label || 'Entretien effectué',
+            maintenanceDate: periodLabel,
+            counterHours: eq.hasHourCounter ? eq.currentHours : eq.lastMajorHours,
+            note: ov.note || `Entretien effectué (${periodLabel})`,
+          });
         }
         return ov.note ? { ...eq, observationText: ov.note } : eq;
       }),
@@ -182,6 +186,12 @@ export function App() {
           <Wrench size={18} /> Équipements & DA
         </button>
         <button
+          className={`nav-btn ${tab === 'history' ? 'active' : ''}`}
+          onClick={() => setTab('history')}
+        >
+          <CalendarClock size={18} /> Historique
+        </button>
+        <button
           className={`nav-btn ${tab === 'pdf' ? 'active' : ''}`}
           onClick={() => setTab('pdf')}
         >
@@ -224,6 +234,12 @@ export function App() {
             onDeleteOrder={handleDeleteOrder}
             onSaveDefect={handleSaveDefect}
             onDeleteDefect={handleDeleteDefect}
+          />
+        )}
+        {tab === 'history' && (
+          <HistoryPage
+            data={data}
+            onSubmitWeeklyReading={handleWeeklyReading}
           />
         )}
         {tab === 'pdf' && (

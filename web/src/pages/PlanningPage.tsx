@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   buildPlanningMatrix,
   GanttCell,
+  GanttRow,
   monthNameShort,
 } from '../domain/scheduleEngine';
 import {
@@ -44,6 +45,23 @@ export const PlanningPage: React.FC<Props> = ({
     [data]
   );
 
+  const groupedSections = useMemo(() => {
+    const order = [
+      'GROUPE CENTRALE GTG (HYUNDAI H32/40)',
+      'GROUPE CENTRALE SDMO (MITSUBISHI)',
+      'TURBOCOMPRESSEURS CENTRALE GTG',
+      'AUXILIAIRES & COMPRESSEURS',
+    ];
+    const map = new Map<string, GanttRow[]>();
+    for (const s of order) map.set(s, []);
+    for (const r of rows) {
+      const list = map.get(r.sectionTitle) ?? [];
+      list.push(r);
+      map.set(r.sectionTitle, list);
+    }
+    return Array.from(map.entries()).filter(([, list]) => list.length > 0);
+  }, [rows]);
+
   const years = useMemo(() => {
     const list: number[] = [];
     for (
@@ -81,7 +99,7 @@ export const PlanningPage: React.FC<Props> = ({
         equipmentKey: editing.equipmentKey,
         year: editing.cell.year,
         month: editing.cell.month,
-        label: label.trim() || GANTT_CELL_LABELS[cellType].slice(0, 6),
+        label: label.trim() || GANTT_CELL_LABELS[cellType].slice(0, 10),
         cellType,
         note: note.trim(),
       });
@@ -94,7 +112,9 @@ export const PlanningPage: React.FC<Props> = ({
       <div className="page-header">
         <div>
           <h2>Planning Prévisionnel Gantt</h2>
-          <p>Cliquez sur une cellule pour modifier ou marquer un entretien</p>
+          <p>
+            Gamme de maintenance du cycle + occurrence explicite + compteur cible séparé (cliquez sur une cellule pour modifier)
+          </p>
         </div>
         <div className="tabs-bar" style={{ marginBottom: 0 }}>
           {years.map((y) => (
@@ -112,28 +132,28 @@ export const PlanningPage: React.FC<Props> = ({
       <div className="card">
         <div className="legend">
           <span>
-            <i className="swatch cell-OVERDUE" /> En retard / Urgent
+            <i className="swatch cell-OVERDUE" /> Imminent / En retard
           </span>
           <span>
-            <i className="swatch cell-MAJOR" /> Entretien majeur
+            <i className="swatch cell-MAJOR" /> Révision majeure (ex. 12 000 h / 8 000 h)
           </span>
           <span>
-            <i className="swatch cell-INTERMEDIATE" /> Intermédiaire
+            <i className="swatch cell-INTERMEDIATE" /> Entretien intermédiaire (ex. 6 000 h / 4 000 h)
           </span>
           <span>
             <i className="swatch cell-DONE" /> Déjà effectué
           </span>
           <span>
-            <i className="swatch cell-MINOR" /> Mineur / Nominal
+            <i className="swatch cell-MINOR" /> Entretien mineur (ex. 3 000 h / 2 000 h)
           </span>
         </div>
 
         <div className="table-wrap">
-          <table>
+          <table className="gantt-table">
             <thead>
               <tr>
-                <th>Équipement</th>
-                <th>Heures</th>
+                <th className="gantt-sticky-col">Équipement</th>
+                <th>Cumul compteur</th>
                 {months.map((m) => (
                   <th key={m} style={{ textAlign: 'center' }}>
                     {monthNameShort(m)}
@@ -142,33 +162,56 @@ export const PlanningPage: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr key={row.rowKey}>
-                  <td>
-                    <strong>{row.displayName}</strong>
-                  </td>
-                  <td>{row.currentHoursText}</td>
-                  {months.map((m) => {
-                    const cell = row.cells[`${selectedYear}_${m}`];
-                    return (
-                      <td
-                        key={m}
-                        className={`gantt-cell cell-${cell?.cellType ?? 'MINOR'}`}
-                        title={cell?.note || GANTT_CELL_LABELS[cell?.cellType ?? 'MINOR']}
-                        onClick={() =>
-                          cell && openEditor(row.rowKey, row.displayName, cell)
-                        }
-                      >
-                        <div>{cell?.label ?? '—'}</div>
-                        {cell?.subLabel && (
-                          <div style={{ fontSize: 9.5, fontWeight: 500, opacity: 0.85 }}>
-                            {cell.subLabel}
-                          </div>
-                        )}
+              {groupedSections.map(([sectionTitle, sectionRows]) => (
+                <React.Fragment key={sectionTitle}>
+                  <tr className="gantt-section-row">
+                    <td colSpan={14}>{sectionTitle}</td>
+                  </tr>
+                  {sectionRows.map((row) => (
+                    <tr key={row.rowKey}>
+                      <td className="gantt-sticky-col">
+                        <strong>{row.displayName}</strong>
                       </td>
-                    );
-                  })}
-                </tr>
+                      <td style={{ whiteSpace: 'nowrap' }}>{row.currentHoursText}</td>
+                      {months.map((m) => {
+                        const cell = row.cells[`${selectedYear}_${m}`];
+                        const hasMaintenance = cell && cell.label !== '—';
+                        return (
+                          <td
+                            key={m}
+                            className={`gantt-cell cell-${cell?.cellType ?? 'MINOR'}`}
+                            title={
+                              cell?.tooltipText ||
+                              cell?.note ||
+                              GANTT_CELL_LABELS[cell?.cellType ?? 'MINOR']
+                            }
+                            onClick={() =>
+                              cell && openEditor(row.rowKey, row.displayName, cell)
+                            }
+                          >
+                            {hasMaintenance ? (
+                              <div>
+                                <div>{cell.gammeLabel || cell.label}</div>
+                                {cell.occurrenceLabel && (
+                                  <div style={{ fontSize: 9.5, fontWeight: 700, opacity: 0.95 }}>
+                                    {cell.occurrenceLabel}
+                                  </div>
+                                )}
+                                {cell.targetCounterHours !== undefined && (
+                                  <div style={{ fontSize: 9, fontWeight: 500, opacity: 0.85 }}>
+                                    {cell.subLabel || `Compteur : ${cell.targetCounterHours.toLocaleString('fr-FR')} h`}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span>—</span>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </React.Fragment>
               ))}
             </tbody>
           </table>
@@ -182,6 +225,11 @@ export const PlanningPage: React.FC<Props> = ({
               {editing.equipmentName} — {monthNameShort(editing.cell.month)}{' '}
               {editing.cell.year}
             </h3>
+            {editing.cell.tooltipText && (
+              <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 12 }}>
+                {editing.cell.tooltipText}
+              </p>
+            )}
             <div className="field">
               <label>Type de cellule</label>
               <select
@@ -198,12 +246,12 @@ export const PlanningPage: React.FC<Props> = ({
             {cellType !== 'CLEAR' && (
               <>
                 <div className="field">
-                  <label>Libellé court (ex: 78k, OK, Rév.)</label>
+                  <label>Libellé court (ex: Entretien 3 000 h, OK)</label>
                   <input
                     type="text"
                     value={label}
                     onChange={(e) => setLabel(e.target.value)}
-                    maxLength={12}
+                    maxLength={24}
                   />
                 </div>
                 <div className="field">

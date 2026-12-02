@@ -1,0 +1,5 @@
+node_modules/
+.tmp/
+.artifacts/
+__pycache__/
+*.pyc

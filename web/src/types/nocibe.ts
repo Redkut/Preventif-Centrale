@@ -47,6 +47,15 @@ export const GANTT_CELL_LABELS: Record<GanttCellType, string> = {
   CLEAR: 'Effacé',
 };
 
+export type MaintenanceTierType = 'MINOR' | 'INTERMEDIATE' | 'MAJOR';
+
+export interface MaintenanceTierConfig {
+  id: string;
+  intervalHours: number;
+  gammeLabel: string;
+  tierType: MaintenanceTierType;
+}
+
 export interface PlantProfile {
   id: string;
   plantName: string;
@@ -71,6 +80,10 @@ export interface Equipment {
   monthlyAvgHours: number;
   lastMajorHours: number;
   lastMaintenanceDate?: string;
+  lastMaintenanceGamme?: string;
+  lastMaintenanceCounterHours?: number;
+  maintenanceTiers?: MaintenanceTierConfig[];
+  baseCountBeforeLastMajor?: Record<string, number>;
   defectText: string;
   solutionText: string;
   observationText: string;
@@ -82,14 +95,26 @@ export interface Equipment {
   majorIntervalHours: number;
 }
 
+export interface HourReadingItem {
+  equipmentId: string;
+  code: string;
+  name: string;
+  category: EquipmentCategory;
+  status: EquipmentStatus;
+  previousHours: number;
+  currentHours: number;
+  deltaHours: number;
+}
+
 export interface HourReading {
   id: string;
   readingDate: string;
   note: string;
   updatedCount: number;
-  totalGtgHours: number;
-  totalSdmoHours: number;
+  totalGtgHours?: number;
+  totalSdmoHours?: number;
   createdAtMillis: number;
+  entries?: HourReadingItem[];
 }
 
 export interface MaintenanceOverride {
@@ -100,6 +125,28 @@ export interface MaintenanceOverride {
   label: string;
   cellType: GanttCellType;
   note: string;
+  gammeLabel?: string;
+  occurrenceNumber?: number;
+  occurrenceLabel?: string;
+  targetCounterHours?: number;
+}
+
+export type AvailabilityFamilyKey =
+  | 'GTG'
+  | 'SDMO'
+  | 'TURBO'
+  | 'HFO_LO_FCM_CENT'
+  | 'COMPRESSOR'
+  | 'OTHER';
+
+export interface FamilyAvailability {
+  categoryKey: AvailabilityFamilyKey;
+  label: string;
+  runningCount: number;
+  stoppedCount: number;
+  standbyCount: number;
+  totalCount: number;
+  summaryText: string;
 }
 
 export interface PurchaseOrder {

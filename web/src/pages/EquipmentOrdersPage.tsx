@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { formatHours } from '../domain/scheduleEngine';
+import { TierConfigurator } from '../components/TierConfigurator';
+import {
+  formatHours,
+  getEffectiveMaintenanceTiers,
+} from '../domain/scheduleEngine';
 import {
   DEFECT_STATUS_LABELS,
   DefectRecord,
@@ -37,6 +41,8 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
 }) => {
   const [subTab, setSubTab] = useState<'equipments' | 'orders' | 'defects'>('equipments');
   const [search, setSearch] = useState('');
+  const [familyFilter, setFamilyFilter] = useState<'ALL' | EquipmentCategory>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | EquipmentStatus>('ALL');
   const [editingOrder, setEditingOrder] = useState<PurchaseOrder | null>(null);
   const [editingDefect, setEditingDefect] = useState<DefectRecord | null>(null);
   const [editingEquipment, setEditingEquipment] = useState<Equipment | null>(null);
@@ -145,13 +151,73 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
         </button>
       </div>
 
-      <div className="field" style={{ maxWidth: 360 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <input
           type="text"
           placeholder="Rechercher par code, nom, DA, défaut..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          style={{
+            flex: '1 1 240px',
+            maxWidth: 360,
+            padding: '9px 11px',
+            borderRadius: 8,
+            border: '1px solid var(--border)',
+            background: 'var(--card)',
+            color: 'var(--text)',
+            fontSize: 13.5,
+          }}
         />
+        {subTab === 'equipments' && (
+          <>
+            <select
+              value={familyFilter}
+              onChange={(e) =>
+                setFamilyFilter(e.target.value as 'ALL' | EquipmentCategory)
+              }
+              style={{
+                padding: '9px 11px',
+                borderRadius: 8,
+                border: '1px solid var(--border)',
+                background: 'var(--card)',
+                color: 'var(--text)',
+                fontSize: 13,
+              }}
+            >
+              <option value="ALL">Toutes familles</option>
+              {(Object.keys(EQUIPMENT_CATEGORY_LABELS) as EquipmentCategory[]).map(
+                (c) => (
+                  <option key={c} value={c}>
+                    {EQUIPMENT_CATEGORY_LABELS[c]}
+                  </option>
+                )
+              )}
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as 'ALL' | EquipmentStatus)
+              }
+              style={{
+                padding: '9px 11px',
+                borderRadius: 8,
+                border: '1px solid var(--border)',
+                background: 'var(--card)',
+                color: 'var(--text)',
+                fontSize: 13,
+              }}
+            >
+              <option value="ALL">Tous statuts</option>
+              {(Object.keys(EQUIPMENT_STATUS_LABELS) as EquipmentStatus[]).map(
+                (s) => (
+                  <option key={s} value={s}>
+                    {EQUIPMENT_STATUS_LABELS[s]}
+                  </option>
+                )
+              )}
+            </select>
+          </>
+        )}
       </div>
 
       {subTab === 'equipments' && (
@@ -172,12 +238,19 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               </thead>
               <tbody>
                 {data.equipments
-                  .filter(
-                    (e) =>
+                  .filter((e) => {
+                    if (familyFilter !== 'ALL' && e.category !== familyFilter) {
+                      return false;
+                    }
+                    if (statusFilter !== 'ALL' && e.status !== statusFilter) {
+                      return false;
+                    }
+                    return (
                       !q ||
                       e.code.toLowerCase().includes(q) ||
                       e.name.toLowerCase().includes(q)
-                  )
+                    );
+                  })
                   .map((eq) => (
                     <tr
                       key={eq.id}
@@ -488,39 +561,26 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               />
             </div>
             <div className="field">
-              <label>Paliers (Mineur / Intermédiaire / Majeur en h)</label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
-                <input
-                  type="number"
-                  value={editingEquipment.minorIntervalHours}
-                  onChange={(e) =>
-                    setEditingEquipment({
-                      ...editingEquipment,
-                      minorIntervalHours: Number(e.target.value) || 2000,
-                    })
-                  }
-                />
-                <input
-                  type="number"
-                  value={editingEquipment.intermediateIntervalHours}
-                  onChange={(e) =>
-                    setEditingEquipment({
-                      ...editingEquipment,
-                      intermediateIntervalHours: Number(e.target.value) || 4000,
-                    })
-                  }
-                />
-                <input
-                  type="number"
-                  value={editingEquipment.majorIntervalHours}
-                  onChange={(e) =>
-                    setEditingEquipment({
-                      ...editingEquipment,
-                      majorIntervalHours: Number(e.target.value) || 8000,
-                    })
-                  }
-                />
-              </div>
+              <label>Paliers de maintenance configurables (Cycle)</label>
+              <TierConfigurator
+                equipment={editingEquipment}
+                tiers={getEffectiveMaintenanceTiers(editingEquipment)}
+                onChange={(sortedTiers) =>
+                  setEditingEquipment({
+                    ...editingEquipment,
+                    maintenanceTiers: sortedTiers,
+                    minorIntervalHours:
+                      sortedTiers.find((t) => t.tierType === 'MINOR')?.intervalHours ??
+                      editingEquipment.minorIntervalHours,
+                    intermediateIntervalHours:
+                      sortedTiers.find((t) => t.tierType === 'INTERMEDIATE')
+                        ?.intervalHours ?? editingEquipment.intermediateIntervalHours,
+                    majorIntervalHours:
+                      sortedTiers.find((t) => t.tierType === 'MAJOR')?.intervalHours ??
+                      editingEquipment.majorIntervalHours,
+                  })
+                }
+              />
             </div>
             <div className="field">
               <label>Défaut</label>
