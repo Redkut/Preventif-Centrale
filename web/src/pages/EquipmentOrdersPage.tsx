@@ -19,6 +19,7 @@ import {
 interface Props {
   data: NocibeStoreData;
   onSaveEquipment: (eq: Equipment) => void;
+  onDeleteEquipment: (id: string) => void;
   onSaveOrder: (po: PurchaseOrder) => void;
   onDeleteOrder: (id: string) => void;
   onSaveDefect: (def: DefectRecord) => void;
@@ -28,6 +29,7 @@ interface Props {
 export const EquipmentOrdersPage: React.FC<Props> = ({
   data,
   onSaveEquipment,
+  onDeleteEquipment,
   onSaveOrder,
   onDeleteOrder,
   onSaveDefect,
@@ -46,9 +48,41 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
       <div className="page-header">
         <div>
           <h2>Équipements, Commandes DA & Défauts</h2>
-          <p>Gestion du parc machines, des approvisionnements et des anomalies</p>
+          <p>Cliquez sur n'importe quelle ligne pour la modifier ou en ajouter une nouvelle</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
+          {subTab === 'equipments' && (
+            <button
+              className="btn btn-primary"
+              onClick={() =>
+                setEditingEquipment({
+                  id: `eq_${Date.now()}`,
+                  orderNumber: data.equipments.length + 1,
+                  code: '',
+                  name: '',
+                  category: 'AUXILIARY',
+                  status: 'M',
+                  currentHours: 0,
+                  previousHours: 0,
+                  hasHourCounter: true,
+                  fixedCounter: false,
+                  monthlyAvgHours: 500,
+                  lastMajorHours: 0,
+                  defectText: 'RAS',
+                  solutionText: '',
+                  observationText: 'En marche',
+                  revisionEndMonth: '',
+                  linkedOrderRef: '',
+                  includeInPlanning: true,
+                  minorIntervalHours: 2000,
+                  intermediateIntervalHours: 4000,
+                  majorIntervalHours: 8000,
+                })
+              }
+            >
+              <Plus size={16} /> Nouvel équipement
+            </button>
+          )}
           {subTab === 'orders' && (
             <button
               className="btn btn-primary"
@@ -132,6 +166,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   <th>Statut</th>
                   <th>Heures</th>
                   <th>Observation</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -168,6 +203,20 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                       </td>
                       <td>{eq.hasHourCounter ? formatHours(eq.currentHours) : '—'}</td>
                       <td>{eq.observationText}</td>
+                      <td onClick={(e) => e.stopPropagation()}>
+                        <button
+                          className="btn btn-danger"
+                          style={{ padding: '5px 8px' }}
+                          onClick={() => {
+                            if (window.confirm(`Supprimer l'équipement ${eq.code} ?`)) {
+                              onDeleteEquipment(eq.id);
+                            }
+                          }}
+                          title="Supprimer"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
                     </tr>
                   ))}
               </tbody>
@@ -199,7 +248,11 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                       o.designation.toLowerCase().includes(q)
                   )
                   .map((po) => (
-                    <tr key={po.id}>
+                    <tr
+                      key={po.id}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => setEditingOrder({ ...po })}
+                    >
                       <td>
                         <strong>{po.daNumber || '—'}</strong>
                       </td>
@@ -211,7 +264,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                           {ORDER_STATUS_LABELS[po.status]}
                         </span>
                       </td>
-                      <td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <button
                           className="btn btn-danger"
                           style={{ padding: '5px 8px' }}
@@ -252,7 +305,11 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                       d.description.toLowerCase().includes(q)
                   )
                   .map((d) => (
-                    <tr key={d.id}>
+                    <tr
+                      key={d.id}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => setEditingDefect({ ...d })}
+                    >
                       <td>
                         <strong>{d.equipmentName}</strong>
                       </td>
@@ -272,7 +329,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                           {DEFECT_STATUS_LABELS[d.status]}
                         </span>
                       </td>
-                      <td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <button
                           className="btn btn-danger"
                           style={{ padding: '5px 8px' }}
@@ -300,7 +357,29 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               setEditingEquipment(null);
             }}
           >
-            <h3>Modifier {editingEquipment.code}</h3>
+            <h3>{editingEquipment.code ? `Modifier ${editingEquipment.code}` : 'Nouvel équipement'}</h3>
+            <div className="field">
+              <label>Code</label>
+              <input
+                type="text"
+                value={editingEquipment.code}
+                onChange={(e) =>
+                  setEditingEquipment({ ...editingEquipment, code: e.target.value })
+                }
+                required
+              />
+            </div>
+            <div className="field">
+              <label>Nom</label>
+              <input
+                type="text"
+                value={editingEquipment.name}
+                onChange={(e) =>
+                  setEditingEquipment({ ...editingEquipment, name: e.target.value })
+                }
+                required
+              />
+            </div>
             <div className="field">
               <label>Statut</label>
               <select
@@ -345,11 +424,101 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               <label>Heures actuelles</label>
               <input
                 type="number"
+                step="0.01"
                 value={editingEquipment.currentHours}
                 onChange={(e) =>
                   setEditingEquipment({
                     ...editingEquipment,
                     currentHours: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label>Moyenne mensuelle (h/mois)</label>
+              <input
+                type="number"
+                step="1"
+                value={editingEquipment.monthlyAvgHours}
+                onChange={(e) =>
+                  setEditingEquipment({
+                    ...editingEquipment,
+                    monthlyAvgHours: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label>Heures dernière révision majeure</label>
+              <input
+                type="number"
+                step="1"
+                value={editingEquipment.lastMajorHours}
+                onChange={(e) =>
+                  setEditingEquipment({
+                    ...editingEquipment,
+                    lastMajorHours: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label>Paliers (Mineur / Intermédiaire / Majeur en h)</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                <input
+                  type="number"
+                  value={editingEquipment.minorIntervalHours}
+                  onChange={(e) =>
+                    setEditingEquipment({
+                      ...editingEquipment,
+                      minorIntervalHours: Number(e.target.value) || 2000,
+                    })
+                  }
+                />
+                <input
+                  type="number"
+                  value={editingEquipment.intermediateIntervalHours}
+                  onChange={(e) =>
+                    setEditingEquipment({
+                      ...editingEquipment,
+                      intermediateIntervalHours: Number(e.target.value) || 4000,
+                    })
+                  }
+                />
+                <input
+                  type="number"
+                  value={editingEquipment.majorIntervalHours}
+                  onChange={(e) =>
+                    setEditingEquipment({
+                      ...editingEquipment,
+                      majorIntervalHours: Number(e.target.value) || 8000,
+                    })
+                  }
+                />
+              </div>
+            </div>
+            <div className="field">
+              <label>Défaut</label>
+              <input
+                type="text"
+                value={editingEquipment.defectText}
+                onChange={(e) =>
+                  setEditingEquipment({
+                    ...editingEquipment,
+                    defectText: e.target.value,
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label>Solution / Action</label>
+              <input
+                type="text"
+                value={editingEquipment.solutionText}
+                onChange={(e) =>
+                  setEditingEquipment({
+                    ...editingEquipment,
+                    solutionText: e.target.value,
                   })
                 }
               />
@@ -366,6 +535,60 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   })
                 }
               />
+            </div>
+            <div className="field">
+              <label>Référence commande liée (DA / LC)</label>
+              <input
+                type="text"
+                value={editingEquipment.linkedOrderRef}
+                onChange={(e) =>
+                  setEditingEquipment({
+                    ...editingEquipment,
+                    linkedOrderRef: e.target.value,
+                  })
+                }
+              />
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, margin: '10px 0', fontSize: 13 }}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={editingEquipment.hasHourCounter}
+                  onChange={(e) =>
+                    setEditingEquipment({
+                      ...editingEquipment,
+                      hasHourCounter: e.target.checked,
+                    })
+                  }
+                />{' '}
+                Compteur horaire
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={editingEquipment.fixedCounter}
+                  onChange={(e) =>
+                    setEditingEquipment({
+                      ...editingEquipment,
+                      fixedCounter: e.target.checked,
+                    })
+                  }
+                />{' '}
+                Compteur fixe
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={editingEquipment.includeInPlanning}
+                  onChange={(e) =>
+                    setEditingEquipment({
+                      ...editingEquipment,
+                      includeInPlanning: e.target.checked,
+                    })
+                  }
+                />{' '}
+                Inclure dans le planning Gantt
+              </label>
             </div>
             <div className="modal-actions">
               <button
@@ -393,7 +616,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               setEditingOrder(null);
             }}
           >
-            <h3>Nouvelle Demande d'Achat (DA)</h3>
+            <h3>{editingOrder.daNumber ? `Modifier ${editingOrder.daNumber}` : "Nouvelle Demande d'Achat (DA)"}</h3>
             <div className="field">
               <label>N° DA</label>
               <input
@@ -457,6 +680,19 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                 ))}
               </select>
             </div>
+            <div className="field">
+              <label>Observation</label>
+              <input
+                type="text"
+                value={editingOrder.observation}
+                onChange={(e) =>
+                  setEditingOrder({
+                    ...editingOrder,
+                    observation: e.target.value,
+                  })
+                }
+              />
+            </div>
             <div className="modal-actions">
               <button
                 type="button"
@@ -466,7 +702,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                 Annuler
               </button>
               <button type="submit" className="btn btn-primary">
-                Ajouter
+                Enregistrer
               </button>
             </div>
           </form>
@@ -483,7 +719,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               setEditingDefect(null);
             }}
           >
-            <h3>Signaler un défaut</h3>
+            <h3>{editingDefect.equipmentName ? `Défaut — ${editingDefect.equipmentName}` : 'Signaler un défaut'}</h3>
             <div className="field">
               <label>Équipement</label>
               <input
@@ -513,6 +749,32 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               />
             </div>
             <div className="field">
+              <label>Service responsable</label>
+              <input
+                type="text"
+                value={editingDefect.service}
+                onChange={(e) =>
+                  setEditingDefect({
+                    ...editingDefect,
+                    service: e.target.value,
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label>Date observée</label>
+              <input
+                type="text"
+                value={editingDefect.observedDate}
+                onChange={(e) =>
+                  setEditingDefect({
+                    ...editingDefect,
+                    observedDate: e.target.value,
+                  })
+                }
+              />
+            </div>
+            <div className="field">
               <label>Statut</label>
               <select
                 value={editingDefect.status}
@@ -529,6 +791,19 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="field">
+              <label>Observation</label>
+              <input
+                type="text"
+                value={editingDefect.observation}
+                onChange={(e) =>
+                  setEditingDefect({
+                    ...editingDefect,
+                    observation: e.target.value,
+                  })
+                }
+              />
             </div>
             <div className="modal-actions">
               <button

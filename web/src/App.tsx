@@ -86,9 +86,21 @@ export function App() {
   };
 
   const handleSaveEquipment = (eq: Equipment) => {
+    setData((prev) => {
+      const exists = prev.equipments.some((item) => item.id === eq.id);
+      return {
+        ...prev,
+        equipments: exists
+          ? prev.equipments.map((item) => (item.id === eq.id ? eq : item))
+          : [...prev.equipments, eq],
+      };
+    });
+  };
+
+  const handleDeleteEquipment = (id: string) => {
     setData((prev) => ({
       ...prev,
-      equipments: prev.equipments.map((item) => (item.id === eq.id ? eq : item)),
+      equipments: prev.equipments.filter((item) => item.id !== id),
     }));
   };
 
@@ -191,6 +203,7 @@ export function App() {
           <EquipmentOrdersPage
             data={data}
             onSaveEquipment={handleSaveEquipment}
+            onDeleteEquipment={handleDeleteEquipment}
             onSaveOrder={handleSaveOrder}
             onDeleteOrder={handleDeleteOrder}
             onSaveDefect={handleSaveDefect}

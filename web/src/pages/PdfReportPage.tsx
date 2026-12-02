@@ -77,6 +77,66 @@ export const PdfReportPage: React.FC<Props> = ({
             }
           />
         </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div className="field">
+            <label>Année début planning</label>
+            <input
+              type="number"
+              value={data.profile.planningStartYear}
+              onChange={(e) =>
+                onUpdateProfile({
+                  ...data.profile,
+                  planningStartYear: Number(e.target.value) || 2026,
+                })
+              }
+            />
+          </div>
+          <div className="field">
+            <label>Année fin planning</label>
+            <input
+              type="number"
+              value={data.profile.planningEndYear}
+              onChange={(e) =>
+                onUpdateProfile({
+                  ...data.profile,
+                  planningEndYear: Number(e.target.value) || 2027,
+                })
+              }
+            />
+          </div>
+        </div>
+        <div className="field">
+          <label>Signataires (un par ligne : Rôle|Nom)</label>
+          <textarea
+            rows={4}
+            value={data.profile.signatories.join('\n')}
+            onChange={(e) =>
+              onUpdateProfile({
+                ...data.profile,
+                signatories: e.target.value
+                  .split('\n')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              })
+            }
+          />
+        </div>
+        <div className="field">
+          <label>Liste de diffusion (séparée par des virgules)</label>
+          <input
+            type="text"
+            value={data.profile.diffusionList.join(', ')}
+            onChange={(e) =>
+              onUpdateProfile({
+                ...data.profile,
+                diffusionList: e.target.value
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              })
+            }
+          />
+        </div>
 
         <div style={{ display: 'grid', gap: 10, margin: '14px 0 18px', fontSize: 13.5 }}>
           <label>
