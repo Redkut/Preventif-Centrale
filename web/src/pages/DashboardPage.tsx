@@ -142,6 +142,7 @@ export const DashboardPage: React.FC<Props> = ({
               <tr>
                 <th>Équipement</th>
                 <th>Heures actuelles</th>
+                <th>Dernière maint.</th>
                 <th>Prochain jalon</th>
                 <th>Restant</th>
                 <th>Estimation</th>
@@ -155,6 +156,18 @@ export const DashboardPage: React.FC<Props> = ({
                     <strong>{m.equipment.code}</strong> — {m.equipment.name}
                   </td>
                   <td>{formatHours(m.equipment.currentHours)}</td>
+                  <td>
+                    <div>
+                      {m.equipment.lastMajorHours > 0
+                        ? formatHours(m.equipment.lastMajorHours)
+                        : '—'}
+                    </div>
+                    {m.equipment.lastMaintenanceDate && (
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                        {m.equipment.lastMaintenanceDate}
+                      </div>
+                    )}
+                  </td>
                   <td>
                     {m.milestoneLabel}
                     <div className="progress-track">

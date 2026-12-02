@@ -165,6 +165,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   <th>Catégorie</th>
                   <th>Statut</th>
                   <th>Heures</th>
+                  <th>Dernière maint.</th>
                   <th>Observation</th>
                   <th></th>
                 </tr>
@@ -202,6 +203,16 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                         </span>
                       </td>
                       <td>{eq.hasHourCounter ? formatHours(eq.currentHours) : '—'}</td>
+                      <td>
+                        <div>
+                          {eq.lastMajorHours > 0 ? formatHours(eq.lastMajorHours) : '—'}
+                        </div>
+                        {eq.lastMaintenanceDate && (
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                            {eq.lastMaintenanceDate}
+                          </div>
+                        )}
+                      </td>
                       <td>{eq.observationText}</td>
                       <td onClick={(e) => e.stopPropagation()}>
                         <button
@@ -460,6 +471,20 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                     lastMajorHours: Number(e.target.value) || 0,
                   })
                 }
+              />
+            </div>
+            <div className="field">
+              <label>Date dernière maintenance</label>
+              <input
+                type="text"
+                value={editingEquipment.lastMaintenanceDate ?? ''}
+                onChange={(e) =>
+                  setEditingEquipment({
+                    ...editingEquipment,
+                    lastMaintenanceDate: e.target.value,
+                  })
+                }
+                placeholder="Ex: 15/05/2022 ou Mi-nov. 2026"
               />
             </div>
             <div className="field">

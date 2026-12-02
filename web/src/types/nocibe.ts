@@ -69,6 +69,7 @@ export interface Equipment {
   fixedCounter: boolean;
   monthlyAvgHours: number;
   lastMajorHours: number;
+  lastMaintenanceDate?: string;
   defectText: string;
   solutionText: string;
   observationText: string;
