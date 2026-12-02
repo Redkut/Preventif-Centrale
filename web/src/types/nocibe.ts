@@ -2,8 +2,8 @@ export type EquipmentCategory = 'GTG' | 'SDMO' | 'AUXILIARY' | 'COMPRESSOR' | 'B
 
 export const EQUIPMENT_CATEGORY_LABELS: Record<EquipmentCategory, string> = {
   GTG: 'Groupes GTG (Hyundai)',
-  SDMO: 'Groupes SDMO',
-  AUXILIARY: 'Auxiliaires',
+  SDMO: 'Groupes SDMO (Mitsubishi)',
+  AUXILIARY: 'Auxiliaires (Alfa Laval)',
   COMPRESSOR: 'Compresseurs',
   BOILER: 'Chaudières',
   OTHER: 'Autres équipements',

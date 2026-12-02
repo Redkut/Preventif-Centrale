@@ -110,7 +110,7 @@ export const DashboardPage: React.FC<Props> = ({
           </div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Groupes SDMO</div>
+          <div className="kpi-label">Groupes SDMO (Mitsubishi)</div>
           <div className="kpi-value">
             {sdmoRunning} / {sdmoList.length} en marche
           </div>
