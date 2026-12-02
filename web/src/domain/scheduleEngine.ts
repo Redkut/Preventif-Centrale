@@ -163,7 +163,7 @@ export function buildPlanningMatrix(
 
   const planned = equipments.filter((eq) => eq.includeInPlanning && eq.hasHourCounter);
 
-  return planned.map((eq) => {
+  const baseRows: GanttRow[] = planned.map((eq) => {
     const cells: Record<string, GanttCell> = {};
     const minor = Math.max(100, eq.minorIntervalHours || 2000);
     const inter = Math.max(minor, eq.intermediateIntervalHours || 4000);
@@ -236,4 +236,69 @@ export function buildPlanningMatrix(
       cells,
     };
   });
+
+  // Ajouter les lignes Turbocompresseurs pour chaque GTG
+  const turboRows: GanttRow[] = planned
+    .filter((eq) => eq.category === 'GTG')
+    .map((eq) => {
+      const rowKey = `turbo_${eq.id}`;
+      const cells: Record<string, GanttCell> = {};
+      const inter = 4000;
+      const major = 8000;
+
+      for (let y = startYear; y <= endYear; y++) {
+        for (let m = 1; m <= 12; m++) {
+          const key = `${y}_${m}`;
+          const ov = overrideMap.get(`${rowKey}_${y}_${m}`);
+          if (ov) {
+            cells[key] = {
+              year: y,
+              month: m,
+              label: ov.label,
+              cellType: ov.cellType,
+              isManualOverride: true,
+              overrideId: ov.id,
+              note: ov.note,
+            };
+            continue;
+          }
+
+          const idx = y * 12 + (m - 1);
+          const deltaMonths = idx - baseIndex;
+          let label = '—';
+          let cellType: GanttCellType = 'MINOR';
+
+          if (deltaMonths >= 0 && eq.monthlyAvgHours > 0) {
+            const projectedStart = eq.currentHours + deltaMonths * eq.monthlyAvgHours;
+            const projectedEnd = projectedStart + eq.monthlyAvgHours;
+            const nextTarget = Math.ceil((projectedStart + 1) / inter) * inter;
+            if (nextTarget <= projectedEnd) {
+              label = `${Math.round(nextTarget / 1000)}k`;
+              cellType = nextTarget % major === 0 ? 'MAJOR' : 'INTERMEDIATE';
+            }
+          }
+
+          cells[key] = {
+            year: y,
+            month: m,
+            label,
+            cellType,
+            isManualOverride: false,
+            note: '',
+          };
+        }
+      }
+
+      return {
+        rowKey,
+        sectionTitle: 'TURBOCOMPRESSEURS CENTRALE GTG',
+        displayName: `Turbo ${eq.code} — ${eq.name}`,
+        currentHoursText: formatHours(eq.currentHours),
+        referenceHoursText: formatHours(eq.lastMajorHours),
+        obsText: eq.observationText,
+        cells,
+      };
+    });
+
+  return [...baseRows, ...turboRows];
 }
