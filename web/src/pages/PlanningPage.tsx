@@ -159,7 +159,12 @@ export const PlanningPage: React.FC<Props> = ({
                           cell && openEditor(row.rowKey, row.displayName, cell)
                         }
                       >
-                        {cell?.label ?? '—'}
+                        <div>{cell?.label ?? '—'}</div>
+                        {cell?.subLabel && (
+                          <div style={{ fontSize: 9.5, fontWeight: 500, opacity: 0.85 }}>
+                            {cell.subLabel}
+                          </div>
+                        )}
                       </td>
                     );
                   })}

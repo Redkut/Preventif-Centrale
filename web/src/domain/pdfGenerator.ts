@@ -127,7 +127,10 @@ export function generateNocibePdf(
       body: rows.map((r) => [
         r.displayName,
         r.currentHoursText,
-        ...months.map((m) => r.cells[`${yearToShow}_${m}`]?.label ?? '—'),
+        ...months.map((m) => {
+          const c = r.cells[`${yearToShow}_${m}`];
+          return c?.subLabel ? `${c.label}\n${c.subLabel}` : (c?.label ?? '—');
+        }),
       ]),
       headStyles: { fillColor: [15, 61, 110] },
       styles: { fontSize: 7.5, halign: 'center' },

@@ -36,6 +36,7 @@ export interface GanttCell {
   year: number;
   month: number;
   label: string;
+  subLabel?: string;
   cellType: GanttCellType;
   isManualOverride: boolean;
   overrideId?: string;
@@ -98,16 +99,17 @@ export function computeMilestones(
   return equipments
     .filter((eq) => eq.hasHourCounter)
     .map((eq) => {
-      const interval = Math.max(100, eq.minorIntervalHours || 2000);
-      const nextStep = Math.ceil((eq.currentHours + 1) / interval) * interval;
+      const minor = Math.max(100, eq.minorIntervalHours || 2000);
+      const inter = Math.max(minor, eq.intermediateIntervalHours || 4000);
+      const major = Math.max(inter, eq.majorIntervalHours || 8000);
+      const nextStep = Math.ceil((eq.currentHours + 1) / minor) * minor;
       const remaining = nextStep - eq.currentHours;
-      const progress = Math.max(0, Math.min(1, 1 - remaining / interval));
+      const progress = Math.max(0, Math.min(1, 1 - remaining / minor));
 
-      const isMajor = nextStep % (eq.majorIntervalHours || 8000) === 0;
-      const isInter = !isMajor && nextStep % (eq.intermediateIntervalHours || 4000) === 0;
-      const milestoneLabel = `${formatHours(nextStep, false)} (${
-        isMajor ? 'Majeur' : isInter ? 'Intermédiaire' : 'Mineur'
-      })`;
+      const isMajor = nextStep % major === 0;
+      const isInter = !isMajor && nextStep % inter === 0;
+      const tier = isMajor ? major : isInter ? inter : minor;
+      const milestoneLabel = `${formatHours(nextStep)} — Maint. ${formatHours(tier)}`;
 
       let urgency: MilestoneUrgency = 'NORMAL';
       if (eq.revisionEndMonth) {
@@ -189,22 +191,22 @@ export function buildPlanningMatrix(
         const idx = y * 12 + (m - 1);
         const deltaMonths = idx - baseIndex;
         let label = '—';
+        let subLabel: string | undefined;
         let cellType: GanttCellType = 'MINOR';
+        let note = '';
 
         if (deltaMonths >= 0 && eq.monthlyAvgHours > 0) {
           const projectedStart = eq.currentHours + deltaMonths * eq.monthlyAvgHours;
           const projectedEnd = projectedStart + eq.monthlyAvgHours;
           const nextTarget = Math.ceil((projectedStart + 1) / minor) * minor;
           if (nextTarget <= projectedEnd) {
-            const kLabel = `${Math.round(nextTarget / 1000)}k`;
-            label = kLabel;
-            if (nextTarget % major === 0) {
-              cellType = 'MAJOR';
-            } else if (nextTarget % inter === 0) {
-              cellType = 'INTERMEDIATE';
-            } else {
-              cellType = 'MINOR';
-            }
+            const isMajor = nextTarget % major === 0;
+            const isInter = !isMajor && nextTarget % inter === 0;
+            const tier = isMajor ? major : isInter ? inter : minor;
+            label = `${Math.round(tier / 1000)} 000h`;
+            subLabel = formatHours(nextTarget);
+            note = `Maintenance ${formatHours(tier)} au compteur ${formatHours(nextTarget)}`;
+            cellType = isMajor ? 'MAJOR' : isInter ? 'INTERMEDIATE' : 'MINOR';
           }
         }
 
@@ -212,9 +214,10 @@ export function buildPlanningMatrix(
           year: y,
           month: m,
           label,
+          subLabel,
           cellType,
           isManualOverride: false,
-          note: '',
+          note,
         };
       }
     }
@@ -266,15 +269,21 @@ export function buildPlanningMatrix(
           const idx = y * 12 + (m - 1);
           const deltaMonths = idx - baseIndex;
           let label = '—';
+          let subLabel: string | undefined;
           let cellType: GanttCellType = 'MINOR';
+          let note = '';
 
           if (deltaMonths >= 0 && eq.monthlyAvgHours > 0) {
             const projectedStart = eq.currentHours + deltaMonths * eq.monthlyAvgHours;
             const projectedEnd = projectedStart + eq.monthlyAvgHours;
             const nextTarget = Math.ceil((projectedStart + 1) / inter) * inter;
             if (nextTarget <= projectedEnd) {
-              label = `${Math.round(nextTarget / 1000)}k`;
-              cellType = nextTarget % major === 0 ? 'MAJOR' : 'INTERMEDIATE';
+              const isMajor = nextTarget % major === 0;
+              const tier = isMajor ? major : inter;
+              label = `${Math.round(tier / 1000)} 000h`;
+              subLabel = formatHours(nextTarget);
+              note = `Turbo ${formatHours(tier)} au compteur ${formatHours(nextTarget)}`;
+              cellType = isMajor ? 'MAJOR' : 'INTERMEDIATE';
             }
           }
 
@@ -282,9 +291,10 @@ export function buildPlanningMatrix(
             year: y,
             month: m,
             label,
+            subLabel,
             cellType,
             isManualOverride: false,
-            note: '',
+            note,
           };
         }
       }
