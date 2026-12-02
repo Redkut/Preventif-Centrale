@@ -1,0 +1,213 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Calendar,
+  FileText,
+  LayoutDashboard,
+  Moon,
+  Sun,
+  Wrench,
+} from 'lucide-react';
+import {
+  loadStoreData,
+  resetStoreData,
+  saveStoreData,
+} from './data/storage';
+import { DashboardPage } from './pages/DashboardPage';
+import { EquipmentOrdersPage } from './pages/EquipmentOrdersPage';
+import { PdfReportPage } from './pages/PdfReportPage';
+import { PlanningPage } from './pages/PlanningPage';
+import {
+  DefectRecord,
+  Equipment,
+  MaintenanceOverride,
+  NocibeStoreData,
+  PlantProfile,
+  PurchaseOrder,
+} from './types/nocibe';
+
+type Tab = 'dashboard' | 'planning' | 'equipment' | 'pdf';
+
+export function App() {
+  const [data, setData] = useState<NocibeStoreData>(() => loadStoreData());
+  const [tab, setTab] = useState<Tab>('dashboard');
+  const [dark, setDark] = useState(false);
+
+  useEffect(() => {
+    saveStoreData(data);
+  }, [data]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  }, [dark]);
+
+  const handleWeeklyReading = (
+    readingDate: string,
+    note: string,
+    updatedEquipments: Equipment[]
+  ) => {
+    const totalGtg = updatedEquipments
+      .filter((e) => e.category === 'GTG')
+      .reduce((s, e) => s + e.currentHours, 0);
+    const totalSdmo = updatedEquipments
+      .filter((e) => e.category === 'SDMO')
+      .reduce((s, e) => s + e.currentHours, 0);
+
+    setData((prev) => ({
+      ...prev,
+      profile: { ...prev.profile, lastReadingDate: readingDate },
+      equipments: updatedEquipments,
+      hourReadings: [
+        {
+          id: `reading_${Date.now()}`,
+          readingDate,
+          note,
+          updatedCount: updatedEquipments.length,
+          totalGtgHours: totalGtg,
+          totalSdmoHours: totalSdmo,
+          createdAtMillis: Date.now(),
+        },
+        ...prev.hourReadings,
+      ],
+    }));
+  };
+
+  const handleSaveOverride = (ov: MaintenanceOverride) => {
+    setData((prev) => ({
+      ...prev,
+      overrides: [...prev.overrides.filter((o) => o.id !== ov.id), ov],
+    }));
+  };
+
+  const handleDeleteOverride = (id: string) => {
+    setData((prev) => ({
+      ...prev,
+      overrides: prev.overrides.filter((o) => o.id !== id),
+    }));
+  };
+
+  const handleSaveEquipment = (eq: Equipment) => {
+    setData((prev) => ({
+      ...prev,
+      equipments: prev.equipments.map((item) => (item.id === eq.id ? eq : item)),
+    }));
+  };
+
+  const handleSaveOrder = (po: PurchaseOrder) => {
+    setData((prev) => ({
+      ...prev,
+      purchaseOrders: [
+        ...prev.purchaseOrders.filter((o) => o.id !== po.id),
+        po,
+      ],
+    }));
+  };
+
+  const handleDeleteOrder = (id: string) => {
+    setData((prev) => ({
+      ...prev,
+      purchaseOrders: prev.purchaseOrders.filter((o) => o.id !== id),
+    }));
+  };
+
+  const handleSaveDefect = (def: DefectRecord) => {
+    setData((prev) => ({
+      ...prev,
+      defects: [...prev.defects.filter((d) => d.id !== def.id), def],
+    }));
+  };
+
+  const handleDeleteDefect = (id: string) => {
+    setData((prev) => ({
+      ...prev,
+      defects: prev.defects.filter((d) => d.id !== id),
+    }));
+  };
+
+  const handleUpdateProfile = (profile: PlantProfile) => {
+    setData((prev) => ({ ...prev, profile }));
+  };
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <h1>NOCIBE PLANNING</h1>
+          <span>Centrale Électrique • Web</span>
+        </div>
+
+        <button
+          className={`nav-btn ${tab === 'dashboard' ? 'active' : ''}`}
+          onClick={() => setTab('dashboard')}
+        >
+          <LayoutDashboard size={18} /> Tableau de bord
+        </button>
+        <button
+          className={`nav-btn ${tab === 'planning' ? 'active' : ''}`}
+          onClick={() => setTab('planning')}
+        >
+          <Calendar size={18} /> Planning Gantt
+        </button>
+        <button
+          className={`nav-btn ${tab === 'equipment' ? 'active' : ''}`}
+          onClick={() => setTab('equipment')}
+        >
+          <Wrench size={18} /> Équipements & DA
+        </button>
+        <button
+          className={`nav-btn ${tab === 'pdf' ? 'active' : ''}`}
+          onClick={() => setTab('pdf')}
+        >
+          <FileText size={18} /> Rapport PDF
+        </button>
+
+        <div className="sidebar-footer">
+          <button
+            className="btn btn-ghost"
+            style={{ justifyContent: 'center', padding: '7px 10px' }}
+            onClick={() => setDark((d) => !d)}
+          >
+            {dark ? <Sun size={15} /> : <Moon size={15} />}
+            {dark ? 'Mode clair' : 'Mode sombre'}
+          </button>
+          <div>Relevé : {data.profile.lastReadingDate}</div>
+        </div>
+      </aside>
+
+      <main className="main-content">
+        {tab === 'dashboard' && (
+          <DashboardPage
+            data={data}
+            onSubmitWeeklyReading={handleWeeklyReading}
+          />
+        )}
+        {tab === 'planning' && (
+          <PlanningPage
+            data={data}
+            onSaveOverride={handleSaveOverride}
+            onDeleteOverride={handleDeleteOverride}
+          />
+        )}
+        {tab === 'equipment' && (
+          <EquipmentOrdersPage
+            data={data}
+            onSaveEquipment={handleSaveEquipment}
+            onSaveOrder={handleSaveOrder}
+            onDeleteOrder={handleDeleteOrder}
+            onSaveDefect={handleSaveDefect}
+            onDeleteDefect={handleDeleteDefect}
+          />
+        )}
+        {tab === 'pdf' && (
+          <PdfReportPage
+            data={data}
+            onUpdateProfile={handleUpdateProfile}
+            onImportData={(imported) => setData(imported)}
+            onResetData={() => setData(resetStoreData())}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default App;
