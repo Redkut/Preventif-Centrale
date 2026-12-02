@@ -72,8 +72,9 @@ export function monthNameShort(month: number): string {
 }
 
 export function formatHours(value: number, includeUnit = true): string {
-  const rounded = Math.round(value);
-  const formatted = rounded.toLocaleString('fr-FR');
+  const formatted = value.toLocaleString('fr-FR', {
+    maximumFractionDigits: 2,
+  });
   return includeUnit ? `${formatted} h` : formatted;
 }
 

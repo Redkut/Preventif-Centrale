@@ -1,7 +1,7 @@
 import { NocibeStoreData } from '../types/nocibe';
 import { createSeedData } from './seedData';
 
-const STORAGE_KEY = 'nocibe_planning_web_v1';
+const STORAGE_KEY = 'nocibe_planning_web_v2';
 
 export function loadStoreData(): NocibeStoreData {
   try {
