@@ -356,8 +356,13 @@ th.gantt-sticky-col {
 }
 
 .cell-MINOR {
-  background: var(--card);
-  color: var(--text-muted);
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+[data-theme='dark'] .cell-MINOR {
+  background: #1e293b;
+  color: #e2e8f0;
 }
 
 .cell-CLEAR {
@@ -368,7 +373,7 @@ th.gantt-sticky-col {
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px;
   margin-bottom: 14px;
   font-size: 12px;
 }
@@ -377,6 +382,10 @@ th.gantt-sticky-col {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  background: var(--surface-var);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 600;
 }
 
 .swatch {
@@ -384,7 +393,7 @@ th.gantt-sticky-col {
   height: 14px;
   border-radius: 4px;
   display: inline-block;
-  border: 1px solid var(--border);
+  border: 1px solid rgba(15, 23, 42, 0.25);
 }
 
 .tabs-bar {
