@@ -12,6 +12,7 @@ import {
   resetStoreData,
   saveStoreData,
 } from './data/storage';
+import { monthNameShort } from './domain/scheduleEngine';
 import { DashboardPage } from './pages/DashboardPage';
 import { EquipmentOrdersPage } from './pages/EquipmentOrdersPage';
 import { PdfReportPage } from './pages/PdfReportPage';
@@ -72,9 +73,24 @@ export function App() {
   };
 
   const handleSaveOverride = (ov: MaintenanceOverride) => {
+    const periodLabel = `${monthNameShort(ov.month)} ${ov.year}`;
     setData((prev) => ({
       ...prev,
       overrides: [...prev.overrides.filter((o) => o.id !== ov.id), ov],
+      equipments: prev.equipments.map((eq) => {
+        if (eq.id !== ov.equipmentKey) return eq;
+        if (ov.cellType === 'DONE') {
+          return {
+            ...eq,
+            lastMaintenanceDate: periodLabel,
+            lastMajorHours: eq.hasHourCounter ? eq.currentHours : eq.lastMajorHours,
+            observationText: ov.note
+              ? ov.note
+              : `Entretien effectué (${periodLabel})`,
+          };
+        }
+        return ov.note ? { ...eq, observationText: ov.note } : eq;
+      }),
     }));
   };
 
