@@ -30,13 +30,13 @@ export const DashboardPage: React.FC<Props> = ({
     [data.equipments, data.profile.lastReadingDate]
   );
 
-  const totalGtg = data.equipments
-    .filter((e) => e.category === 'GTG')
-    .reduce((sum, e) => sum + e.currentHours, 0);
+  const gtgList = data.equipments.filter((e) => e.category === 'GTG');
+  const gtgRunning = gtgList.filter((e) => e.status === 'M').length;
+  const gtgStopped = gtgList.filter((e) => e.status === 'A').map((e) => e.code);
 
-  const totalSdmo = data.equipments
-    .filter((e) => e.category === 'SDMO')
-    .reduce((sum, e) => sum + e.currentHours, 0);
+  const sdmoList = data.equipments.filter((e) => e.category === 'SDMO');
+  const sdmoRunning = sdmoList.filter((e) => e.status === 'M').length;
+  const sdmoStopped = sdmoList.filter((e) => e.status === 'A').map((e) => e.code);
 
   const urgentCount = milestones.filter(
     (m) => m.urgency === 'OVERDUE' || m.urgency === 'IMMINENT'
@@ -99,17 +99,25 @@ export const DashboardPage: React.FC<Props> = ({
 
       <div className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-label">Heures GTG (Hyundai)</div>
-          <div className="kpi-value">{formatHours(totalGtg)}</div>
-          <div className="kpi-sub">
-            {data.equipments.filter((e) => e.category === 'GTG').length} groupes
+          <div className="kpi-label">Groupes GTG (Hyundai)</div>
+          <div className="kpi-value">
+            {gtgRunning} / {gtgList.length} en marche
+          </div>
+          <div className={`kpi-sub ${gtgStopped.length > 0 ? 'warn' : ''}`}>
+            {gtgStopped.length > 0
+              ? `Arrêt : ${gtgStopped.join(', ')}`
+              : 'Tous en service'}
           </div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Heures SDMO</div>
-          <div className="kpi-value">{formatHours(totalSdmo)}</div>
-          <div className="kpi-sub">
-            {data.equipments.filter((e) => e.category === 'SDMO').length} groupes
+          <div className="kpi-label">Groupes SDMO</div>
+          <div className="kpi-value">
+            {sdmoRunning} / {sdmoList.length} en marche
+          </div>
+          <div className={`kpi-sub ${sdmoStopped.length > 0 ? 'warn' : ''}`}>
+            {sdmoStopped.length > 0
+              ? `Arrêt : ${sdmoStopped.join(', ')}`
+              : 'Tous en service'}
           </div>
         </div>
         <div className="kpi-card">
