@@ -2,6 +2,7 @@ import {
   buildCustomTiersFromLegacyIntervals,
   getDefaultMaintenanceTiers,
 } from '../domain/scheduleEngine';
+import { getDefaultTurboUnits } from '../domain/turboManager';
 import {
   DefectStatus,
   Equipment,
@@ -13,6 +14,8 @@ import {
   MaintenanceTierType,
   NocibeStoreData,
   OrderStatus,
+  TurboStatus,
+  TurboUnit,
 } from '../types/nocibe';
 import { createSeedData } from './seedData';
 
@@ -58,6 +61,8 @@ const VALID_TIER_TYPES = new Set<MaintenanceTierType>([
   'INTERMEDIATE',
   'MAJOR',
 ]);
+
+const VALID_TURBO_STATUSES = new Set<TurboStatus>(['MONTE', 'EN_MAINTENANCE', 'STOCK']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -233,6 +238,9 @@ export function normalizeStoreData(raw: NocibeStoreData): NocibeStoreData {
     overrides: raw.overrides.map(normalizeOverride),
     purchaseOrders: raw.purchaseOrders.map((po) => ({ ...po })),
     defects: raw.defects.map((d) => ({ ...d })),
+    turboUnits: raw.turboUnits?.length
+      ? raw.turboUnits.map((t) => ({ ...t }))
+      : getDefaultTurboUnits(equipments),
   };
 }
 
@@ -444,6 +452,27 @@ export function parseAndValidateImportJson(rawText: string): ParseImportResult {
       !VALID_DEFECT_STATUSES.has(def.status as DefectStatus)
     ) {
       return { ok: false, error: `Défaut #${i + 1} invalide.` };
+    }
+  }
+
+  if (parsed.turboUnits !== undefined) {
+    if (!Array.isArray(parsed.turboUnits)) {
+      return { ok: false, error: 'La collection "turboUnits" est invalide.' };
+    }
+    for (let i = 0; i < parsed.turboUnits.length; i++) {
+      const t = parsed.turboUnits[i];
+      if (
+        !isRecord(t) ||
+        !isNonEmptyString(t.id) ||
+        !isNonEmptyString(t.serialNumber) ||
+        !(t.mountedOnGtgId === null || isNonEmptyString(t.mountedOnGtgId)) ||
+        !isNonNegativeFiniteNumber(t.mountedAtGtgHours) ||
+        !isNonNegativeFiniteNumber(t.hoursSinceOverhaul) ||
+        !isNonNegativeFiniteNumber(t.cartridgeHours) ||
+        !VALID_TURBO_STATUSES.has(t.status as TurboUnit['status'])
+      ) {
+        return { ok: false, error: `Turbo #${i + 1} invalide.` };
+      }
     }
   }
 
