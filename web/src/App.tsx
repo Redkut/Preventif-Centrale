@@ -36,7 +36,12 @@ type Tab = 'dashboard' | 'planning' | 'equipment' | 'history' | 'pdf';
 export function App() {
   const [data, setData] = useState<NocibeStoreData>(() => loadStoreData());
   const [tab, setTab] = useState<Tab>('dashboard');
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    return false;
+  });
 
   useEffect(() => {
     saveStoreData(data);

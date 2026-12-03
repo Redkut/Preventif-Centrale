@@ -1,7 +1,5 @@
 import React, { useMemo } from 'react';
 import {
-  Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -27,15 +25,15 @@ interface Props {
 }
 
 export const DashboardCharts: React.FC<Props> = ({ data, familyAvailability }) => {
-  const readingTrend = useMemo(() => {
-    return [...data.hourReadings]
-      .slice(-12)
-      .map((r) => ({
-        date: r.readingDate,
-        GTG: Math.round(r.totalGtgHours ?? 0),
-        SDMO: Math.round(r.totalSdmoHours ?? 0),
+  const equipmentHoursData = useMemo(() => {
+    return data.equipments
+      .filter((eq) => eq.hasHourCounter)
+      .map((eq) => ({
+        code: eq.code,
+        Precedent: Math.round(eq.previousHours ?? 0),
+        Actuel: Math.round(eq.currentHours ?? 0),
       }));
-  }, [data.hourReadings]);
+  }, [data.equipments]);
 
   const availabilityData = useMemo(() => {
     return familyAvailability
@@ -58,38 +56,24 @@ export const DashboardCharts: React.FC<Props> = ({ data, familyAvailability }) =
     >
       <div className="card" style={{ marginBottom: 0 }}>
         <h3 style={{ marginTop: 0, marginBottom: '12px', fontSize: '1rem' }}>
-          Tendance des heures de marche (GTG vs SDMO)
+          Tendance des heures de marche par équipement
         </h3>
-        {readingTrend.length === 0 ? (
+        {equipmentHoursData.length === 0 ? (
           <p style={{ color: '#64748b', fontSize: '0.9rem' }}>
-            Aucun relevé hebdomadaire enregistré pour le moment.
+            Aucun équipement avec compteur horaire.
           </p>
         ) : (
           <div style={{ width: '100%', height: 240 }}>
             <ResponsiveContainer>
-              <AreaChart data={readingTrend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+              <BarChart data={equipmentHoursData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                <XAxis dataKey="code" tick={{ fontSize: 10 }} interval={0} angle={-20} textAnchor="end" height={45} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip />
                 <Legend />
-                <Area
-                  type="monotone"
-                  dataKey="GTG"
-                  name="Total GTG (h)"
-                  stroke="#0284c7"
-                  fill="#bae6fd"
-                  strokeWidth={2}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="SDMO"
-                  name="Total SDMO (h)"
-                  stroke="#0d9488"
-                  fill="#99f6e4"
-                  strokeWidth={2}
-                />
-              </AreaChart>
+                <Bar dataKey="Precedent" name="Heures précédentes" fill="#94a3b8" />
+                <Bar dataKey="Actuel" name="Heures actuelles" fill="#0284c7" />
+              </BarChart>
             </ResponsiveContainer>
           </div>
         )}
