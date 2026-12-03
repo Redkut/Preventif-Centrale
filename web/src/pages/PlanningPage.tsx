@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   buildPlanningMatrix,
+  getEffectiveMaintenanceTiers,
+  normalizeGammeKey,
   GanttCell,
   GanttRow,
   monthNameShort,
@@ -11,6 +13,7 @@ import {
   MaintenanceOverride,
   NocibeStoreData,
 } from '../types/nocibe';
+import { canUndoCompletion } from '../domain/completion';
 
 interface Props {
   data: NocibeStoreData;
@@ -32,6 +35,16 @@ export const PlanningPage: React.FC<Props> = ({
   const [label, setLabel] = useState('');
   const [cellType, setCellType] = useState<GanttCellType>('DONE');
   const [note, setNote] = useState('');
+
+  const [tierId, setTierId] = useState('');
+  const [counter, setCounter] = useState('');
+
+  const editedEq = data.equipments.find((e) => e.id === editing?.equipmentKey);
+  const editedOv = data.overrides.find((o) => o.id === editing?.cell.overrideId);
+  const tiers = editedEq ? getEffectiveMaintenanceTiers(editedEq) : [];
+  const undoable = Boolean(editedEq && editedOv && canUndoCompletion(editedEq, editedOv));
+  // Saisie déjà comptabilisée qui ne peut plus être annulée
+  const locked = editedOv?.cellType === 'DONE' && !undoable;
 
   const rows = useMemo(
     () =>
@@ -85,6 +98,17 @@ export const PlanningPage: React.FC<Props> = ({
     setLabel(cell.label === '—' ? '' : cell.label);
     setCellType(cell.cellType);
     setNote(cell.note);
+    const eq = data.equipments.find((e) => e.id === equipmentKey);
+    const ov = data.overrides.find((o) => o.id === cell.overrideId);
+    const match = eq
+      ? getEffectiveMaintenanceTiers(eq).find(
+          (t) =>
+            normalizeGammeKey(t.gammeLabel) === normalizeGammeKey(cell.gammeLabel) &&
+            (!ov?.tierType || t.tierType === ov.tierType)
+        )
+      : undefined;
+    setTierId(match?.id ?? '');
+    setCounter(String(ov?.completionCounterHours ?? eq?.currentHours ?? 0));
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -94,7 +118,19 @@ export const PlanningPage: React.FC<Props> = ({
     if (cellType === 'CLEAR') {
       onDeleteOverride(id);
     } else {
+      const tier = tiers.find((t) => t.id === tierId);
+      const sameTier =
+        tier && normalizeGammeKey(tier.gammeLabel) === normalizeGammeKey(editing.cell.gammeLabel);
       onSaveOverride({
+        ...(cellType === 'DONE' && tier
+          ? {
+              tierType: tier.tierType,
+              gammeLabel: tier.gammeLabel,
+              completionCounterHours: editedEq?.hasHourCounter ? Number(counter) : undefined,
+              occurrenceNumber: sameTier ? editing.cell.occurrenceNumber : undefined,
+              targetCounterHours: sameTier ? editing.cell.targetCounterHours : undefined,
+            }
+          : {}),
         id,
         equipmentKey: editing.equipmentKey,
         year: editing.cell.year,
@@ -243,6 +279,47 @@ export const PlanningPage: React.FC<Props> = ({
                 ))}
               </select>
             </div>
+            {cellType === 'DONE' && !locked && (
+              <>
+                <div className="field">
+                  <label>Palier réalisé</label>
+                  <select value={tierId} onChange={(e) => setTierId(e.target.value)} required>
+                    <option value="">Choisir…</option>
+                    {tiers.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.gammeLabel} (palier {t.intervalHours.toLocaleString('fr-FR')} h)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {editedEq?.hasHourCounter && (
+                  <div className="field">
+                    <label>Compteur au moment de l’entretien (h)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      required
+                      min={
+                        tiers.find((t) => t.id === tierId)?.tierType === 'MAJOR'
+                          ? undoable
+                            ? editedOv!.undo!.before.lastMajorHours
+                            : editedEq.lastMajorHours
+                          : 0
+                      }
+                      max={editedEq.currentHours}
+                      value={counter}
+                      onChange={(e) => setCounter(e.target.value)}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+            {locked && (
+              <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 12 }}>
+                Entretien déjà comptabilisé et non annulable (saisie ancienne ou entretien plus
+                récent). Modifier ou effacer la case ne change pas les compteurs de l’équipement.
+              </p>
+            )}
             {cellType !== 'CLEAR' && (
               <>
                 <div className="field">

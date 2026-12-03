@@ -117,7 +117,20 @@ export interface HourReading {
   entries?: HourReadingItem[];
 }
 
+export interface MaintenanceSnapshot {
+  lastMajorHours: number;
+  lastMaintenanceGamme?: string;
+  lastMaintenanceCounterHours?: number;
+  lastMaintenanceDate?: string;
+  baseCountBeforeLastMajor?: Record<string, number>;
+  revisionEndMonth: string;
+  observationText: string;
+}
+
 export interface MaintenanceOverride {
+  tierType?: MaintenanceTierType;
+  completionCounterHours?: number;
+  undo?: { before: MaintenanceSnapshot; after: MaintenanceSnapshot };
   id: string;
   equipmentKey: string;
   year: number;

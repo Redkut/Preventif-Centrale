@@ -13,10 +13,7 @@ import {
   resetStoreData,
   saveStoreData,
 } from './data/storage';
-import {
-  monthNameShort,
-  recordCompletedMaintenance,
-} from './domain/scheduleEngine';
+import { removeOverride, saveOverride } from './domain/completion';
 import { DashboardPage } from './pages/DashboardPage';
 import { EquipmentOrdersPage } from './pages/EquipmentOrdersPage';
 import { HistoryPage } from './pages/HistoryPage';
@@ -83,31 +80,11 @@ export function App() {
   };
 
   const handleSaveOverride = (ov: MaintenanceOverride) => {
-    const periodLabel = `${monthNameShort(ov.month)} ${ov.year}`;
-    setData((prev) => ({
-      ...prev,
-      overrides: [...prev.overrides.filter((o) => o.id !== ov.id), ov],
-      equipments: prev.equipments.map((eq) => {
-        if (eq.id !== ov.equipmentKey) return eq;
-        if (ov.cellType === 'DONE') {
-          return recordCompletedMaintenance(eq, {
-            tierType: 'MINOR',
-            gammeLabel: ov.gammeLabel || ov.label || 'Entretien effectué',
-            maintenanceDate: periodLabel,
-            counterHours: eq.hasHourCounter ? eq.currentHours : eq.lastMajorHours,
-            note: ov.note || `Entretien effectué (${periodLabel})`,
-          });
-        }
-        return ov.note ? { ...eq, observationText: ov.note } : eq;
-      }),
-    }));
+    setData((prev) => saveOverride(prev, ov));
   };
 
   const handleDeleteOverride = (id: string) => {
-    setData((prev) => ({
-      ...prev,
-      overrides: prev.overrides.filter((o) => o.id !== id),
-    }));
+    setData((prev) => removeOverride(prev, id));
   };
 
   const handleSaveEquipment = (eq: Equipment) => {

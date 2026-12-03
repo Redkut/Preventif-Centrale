@@ -80,6 +80,17 @@ function isPositiveFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
 
+function isValidUndo(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return [value.before, value.after].every(
+    (s) =>
+      isRecord(s) &&
+      isNonNegativeFiniteNumber(s.lastMajorHours) &&
+      typeof s.revisionEndMonth === 'string' &&
+      typeof s.observationText === 'string'
+  );
+}
+
 function normalizeBaseCountMap(raw: unknown): Record<string, number> | undefined {
   if (!isRecord(raw)) return undefined;
   const clean: Record<string, number> = {};
@@ -418,7 +429,11 @@ export function parseAndValidateImportJson(rawText: string): ParseImportResult {
       (ov.gammeLabel !== undefined && typeof ov.gammeLabel !== 'string') ||
       (ov.occurrenceLabel !== undefined && typeof ov.occurrenceLabel !== 'string') ||
       (ov.occurrenceNumber !== undefined && !isNonNegativeFiniteNumber(ov.occurrenceNumber)) ||
-      (ov.targetCounterHours !== undefined && !isNonNegativeFiniteNumber(ov.targetCounterHours))
+      (ov.targetCounterHours !== undefined && !isNonNegativeFiniteNumber(ov.targetCounterHours)) ||
+      (ov.tierType !== undefined && !VALID_TIER_TYPES.has(ov.tierType as MaintenanceTierType)) ||
+      (ov.completionCounterHours !== undefined &&
+        !isNonNegativeFiniteNumber(ov.completionCounterHours)) ||
+      (ov.undo !== undefined && !isValidUndo(ov.undo))
     ) {
       return { ok: false, error: `Entrée de planning #${i + 1} invalide.` };
     }
