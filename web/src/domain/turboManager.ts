@@ -224,3 +224,45 @@ export function completeTurboMaintenance(
     };
   });
 }
+
+export type UnmountedTurboStatus = 'STOCK' | 'EN_MAINTENANCE';
+
+/** Ajoute un turbo (et sa cartouche) sans le monter sur un GTG. */
+export function addTurboUnit(
+  turboUnits: TurboUnit[],
+  input: {
+    serialNumber: string;
+    hoursSinceOverhaul?: number;
+    cartridgeHours?: number;
+    status: UnmountedTurboStatus;
+  }
+): TurboUnit[] {
+  const serial = input.serialNumber.trim().toUpperCase();
+  if (!serial) return turboUnits;
+  if (turboUnits.some((t) => t.serialNumber.trim().toUpperCase() === serial)) {
+    return turboUnits; // doublon refusé
+  }
+  return [
+    ...turboUnits,
+    {
+      id: `turbo_unit_${Date.now()}`,
+      serialNumber: serial,
+      mountedOnGtgId: null,
+      mountedAtGtgHours: 0,
+      hoursSinceOverhaul: Math.max(0, input.hoursSinceOverhaul ?? 0),
+      cartridgeHours: Math.max(0, input.cartridgeHours ?? 0),
+      status: input.status,
+    },
+  ];
+}
+
+/** Bascule un turbo non monté entre « En stock » et « En maintenance ». */
+export function setUnmountedTurboStatus(
+  turboUnits: TurboUnit[],
+  turboId: string,
+  status: UnmountedTurboStatus
+): TurboUnit[] {
+  return turboUnits.map((t) =>
+    t.id === turboId && t.status !== 'MONTE' ? { ...t, status } : t
+  );
+}
