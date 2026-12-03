@@ -1,4 +1,19 @@
 import { Equipment, TurboUnit } from '../types/nocibe';
+import {
+  getOverhaulAlertThresholdHours,
+  getOverhaulLevel,
+  ProgressLevel,
+} from './scheduleEngine';
+
+export interface TurboProgressBar {
+  label: string;
+  hours: number;
+  intervalHours: number;
+  remainingHours: number;
+  progressRatio: number;
+  thresholdHours: number;
+  level: ProgressLevel;
+}
 
 export const TURBO_OVERHAUL_INTERVAL = 12000;
 export const TURBO_CARTRIDGE_INTERVAL = 48000;
@@ -84,6 +99,42 @@ export function computeEffectiveTurboHours(
     cartridgeHours,
     overhaulOverdue: overhaulHours >= TURBO_OVERHAUL_INTERVAL,
     cartridgeOverdue: cartridgeHours >= TURBO_CARTRIDGE_INTERVAL,
+  };
+}
+
+/**
+ * Deux barres par turbo : révision 12 000 h et cartouche 48 000 h.
+ * Préavis des générateurs (30 jours) calculé avec la moyenne du GTG porteur,
+ * ou seuil fixe de 700 h pour un turbo en stock / en maintenance.
+ */
+export function computeTurboProgressBars(
+  turbo: TurboUnit,
+  equipments: Equipment[]
+): { overhaul: TurboProgressBar; cartridge: TurboProgressBar } {
+  const eff = computeEffectiveTurboHours(turbo, equipments);
+  const gtg =
+    turbo.status === 'MONTE' && turbo.mountedOnGtgId
+      ? equipments.find((e) => e.id === turbo.mountedOnGtgId)
+      : undefined;
+  const avg = gtg && gtg.status !== 'A' && !gtg.fixedCounter ? gtg.monthlyAvgHours : 0;
+  const { thresholdHours } = getOverhaulAlertThresholdHours('TURBO', avg);
+
+  const build = (label: string, hours: number, intervalHours: number): TurboProgressBar => {
+    const remainingHours = Math.round((intervalHours - hours) * 100) / 100;
+    return {
+      label,
+      hours,
+      intervalHours,
+      remainingHours,
+      progressRatio: Math.max(0, Math.min(1, hours / intervalHours)),
+      thresholdHours,
+      level: getOverhaulLevel(remainingHours, thresholdHours),
+    };
+  };
+
+  return {
+    overhaul: build('Révision 12 000 h', eff.overhaulHours, TURBO_OVERHAUL_INTERVAL),
+    cartridge: build('Cartouche 48 000 h', eff.cartridgeHours, TURBO_CARTRIDGE_INTERVAL),
   };
 }
 

@@ -3,12 +3,14 @@ import { RefreshCw, CheckCircle2 } from 'lucide-react';
 import {
   completeTurboMaintenance,
   computeEffectiveTurboHours,
+  computeTurboProgressBars,
   getDefaultTurboUnits,
   swapTurboOnGtg,
   TURBO_CARTRIDGE_INTERVAL,
   TURBO_OVERHAUL_INTERVAL,
 } from '../domain/turboManager';
 import { formatHours } from '../domain/scheduleEngine';
+import { MaintenanceProgressBar } from './MaintenanceProgressBar';
 import { Equipment, TurboUnit } from '../types/nocibe';
 
 interface Props {
@@ -123,6 +125,7 @@ export const TurboUnitsPanel: React.FC<Props> = ({
             <tbody>
               {units.map((u) => {
                 const eff = computeEffectiveTurboHours(u, equipments);
+                const bars = computeTurboProgressBars(u, equipments);
                 const gtg = u.mountedOnGtgId
                   ? gtgList.find((g) => g.id === u.mountedOnGtgId)
                   : undefined;
@@ -142,14 +145,20 @@ export const TurboUnitsPanel: React.FC<Props> = ({
                       )}
                     </td>
                     <td>
-                      <span className={eff.overhaulOverdue ? 'pill red' : ''}>
-                        {formatHours(eff.overhaulHours)} / {formatHours(TURBO_OVERHAUL_INTERVAL)}
-                      </span>
+                      <MaintenanceProgressBar
+                        title={`${formatHours(eff.overhaulHours)} / ${formatHours(TURBO_OVERHAUL_INTERVAL)}`}
+                        progressRatio={bars.overhaul.progressRatio}
+                        remainingHours={bars.overhaul.remainingHours}
+                        level={bars.overhaul.level}
+                      />
                     </td>
                     <td>
-                      <span className={eff.cartridgeOverdue ? 'pill red' : ''}>
-                        {formatHours(eff.cartridgeHours)} / {formatHours(TURBO_CARTRIDGE_INTERVAL)}
-                      </span>
+                      <MaintenanceProgressBar
+                        title={`${formatHours(eff.cartridgeHours)} / ${formatHours(TURBO_CARTRIDGE_INTERVAL)}`}
+                        progressRatio={bars.cartridge.progressRatio}
+                        remainingHours={bars.cartridge.remainingHours}
+                        level={bars.cartridge.level}
+                      />
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>

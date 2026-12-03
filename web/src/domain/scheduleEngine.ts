@@ -644,6 +644,134 @@ export function computeMilestones(
     .map((eq) => computeEquipmentMilestone(eq, readingDate));
 }
 
+// ---------------------------------------------------------------------------
+// Overhaul (révision générale) : seconde barre d'évolution
+// ---------------------------------------------------------------------------
+
+/** Préavis d'alerte overhaul : 1 mois pour les générateurs, 2 semaines pour les auxiliaires. */
+export const OVERHAUL_ALERT_DAYS_GENERATOR = 30;
+export const OVERHAUL_ALERT_DAYS_AUXILIARY = 15;
+/** Seuils de repli quand l'équipement n'a pas de moyenne mensuelle. */
+export const OVERHAUL_FALLBACK_HOURS_GENERATOR = 700;
+export const OVERHAUL_FALLBACK_HOURS_AUXILIARY = 350;
+
+const DAYS_PER_MONTH = 30.4375;
+
+export type ProgressLevel = 'OK' | 'APPROACHING' | 'ALERT' | 'OVERDUE';
+
+export const PROGRESS_LEVEL_LABELS: Record<ProgressLevel, string> = {
+  OK: 'Nominal',
+  APPROACHING: 'Proche',
+  ALERT: 'Alerte',
+  OVERDUE: 'Dépassé',
+};
+
+export function isGeneratorCategory(category: EquipmentCategory): boolean {
+  return category === 'GTG' || category === 'SDMO' || category === 'TURBO';
+}
+
+/**
+ * Seuil d'alerte overhaul en heures : durée de préavis convertie avec la moyenne
+ * mensuelle de l'équipement, ou seuil fixe si la moyenne est inconnue.
+ */
+export function getOverhaulAlertThresholdHours(
+  category: EquipmentCategory,
+  monthlyAvgHours: number
+): { thresholdHours: number; alertDays: number; basedOnAverage: boolean } {
+  const generator = isGeneratorCategory(category);
+  const alertDays = generator ? OVERHAUL_ALERT_DAYS_GENERATOR : OVERHAUL_ALERT_DAYS_AUXILIARY;
+  if (Number.isFinite(monthlyAvgHours) && monthlyAvgHours > 0) {
+    return {
+      thresholdHours: Math.round((monthlyAvgHours * alertDays) / DAYS_PER_MONTH),
+      alertDays,
+      basedOnAverage: true,
+    };
+  }
+  return {
+    thresholdHours: generator ? OVERHAUL_FALLBACK_HOURS_GENERATOR : OVERHAUL_FALLBACK_HOURS_AUXILIARY,
+    alertDays,
+    basedOnAverage: false,
+  };
+}
+
+/** Niveau de la barre du prochain entretien (seuils existants : 1 000 h / 500 h). */
+export function getNextMaintenanceLevel(remainingHours: number): ProgressLevel {
+  if (remainingHours <= 0) return 'OVERDUE';
+  if (remainingHours < 500) return 'ALERT';
+  if (remainingHours < 1000) return 'APPROACHING';
+  return 'OK';
+}
+
+/** Niveau de la barre overhaul : orange au seuil de préavis, rouge en dépassement. */
+export function getOverhaulLevel(remainingHours: number, thresholdHours: number): ProgressLevel {
+  if (remainingHours <= 0) return 'OVERDUE';
+  if (remainingHours <= thresholdHours) return 'ALERT';
+  return 'OK';
+}
+
+export interface OverhaulMilestone {
+  gammeLabel: string;
+  intervalHours: number;
+  cycleBaseHours: number;
+  targetCounterHours: number;
+  remainingHours: number;
+  progressRatio: number;
+  thresholdHours: number;
+  alertDays: number;
+  thresholdBasedOnAverage: boolean;
+  level: ProgressLevel;
+  estimatedDate: string;
+  /** Vrai quand le prochain entretien est déjà l'overhaul : une seule barre suffit. */
+  sameAsNextMaintenance: boolean;
+}
+
+export function computeOverhaulMilestone(
+  eq: Equipment,
+  readingDate: string,
+  nextMilestone?: EquipmentMilestone
+): OverhaulMilestone | null {
+  if (!eq.hasHourCounter) return null;
+  const { tiers, majorCycle, cycleBaseHours, hoursInCycle } = resolveCycleAnchor(eq);
+  const majorTier = tiers[tiers.length - 1];
+  if (!majorTier || majorCycle <= 0) return null;
+
+  const targetCounterHours = Math.round((cycleBaseHours + majorCycle) * 100) / 100;
+  const remainingHours = Math.round((targetCounterHours - eq.currentHours) * 100) / 100;
+  const progressRatio = remainingHours <= 0 ? 1 : Math.max(0, Math.min(1, hoursInCycle / majorCycle));
+
+  const { thresholdHours, alertDays, basedOnAverage } = getOverhaulAlertThresholdHours(
+    eq.category,
+    eq.monthlyAvgHours
+  );
+
+  let estimatedDate = '—';
+  if (remainingHours <= 0) {
+    estimatedDate = 'Immédiat';
+  } else if (eq.monthlyAvgHours > 0 && !eq.fixedCounter && eq.status !== 'A') {
+    estimatedDate = formatEstimatedDate(readingDate, remainingHours / eq.monthlyAvgHours);
+  }
+
+  const next = nextMilestone ?? computeEquipmentMilestone(eq, readingDate);
+  const sameAsNextMaintenance =
+    Math.abs(next.targetCounterHours - targetCounterHours) < 0.01 &&
+    next.tierIntervalHours === majorTier.intervalHours;
+
+  return {
+    gammeLabel: majorTier.gammeLabel,
+    intervalHours: majorCycle,
+    cycleBaseHours,
+    targetCounterHours,
+    remainingHours,
+    progressRatio,
+    thresholdHours,
+    alertDays,
+    thresholdBasedOnAverage: basedOnAverage,
+    level: getOverhaulLevel(remainingHours, thresholdHours),
+    estimatedDate,
+    sameAsNextMaintenance,
+  };
+}
+
 interface ProjectedEvent {
   cellType: GanttCellType;
   gammeLabel: string;

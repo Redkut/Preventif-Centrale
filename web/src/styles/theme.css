@@ -291,6 +291,76 @@ th {
   background: var(--primary);
 }
 
+.progress-fill.level-OK {
+  background: var(--green);
+}
+
+.progress-fill.level-APPROACHING {
+  background: #2563eb;
+}
+
+.progress-fill.level-ALERT {
+  background: var(--accent);
+}
+
+.progress-fill.level-OVERDUE {
+  background: var(--red);
+}
+
+.mbar {
+  min-width: 190px;
+}
+
+.mbar + .mbar {
+  margin-top: 10px;
+}
+
+.mbar-head,
+.mbar-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mbar-title {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mbar-remaining {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--green);
+}
+
+.mbar-remaining.level-APPROACHING {
+  color: #2563eb;
+}
+
+.mbar-remaining.level-ALERT {
+  color: var(--accent);
+}
+
+.mbar-remaining.level-OVERDUE {
+  color: var(--red);
+}
+
+.mbar-foot {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+[data-theme='dark'] .progress-fill.level-APPROACHING,
+[data-theme='dark'] .mbar-remaining.level-APPROACHING {
+  color: #60a5fa;
+}
+
+[data-theme='dark'] .progress-fill.level-APPROACHING {
+  background: #3b82f6;
+}
+
 .gantt-table {
   border-collapse: separate;
   border-spacing: 0;

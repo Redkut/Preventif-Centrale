@@ -1,12 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Plus } from 'lucide-react';
 import { DashboardCharts } from '../components/DashboardCharts';
+import { MaintenanceProgressBar } from '../components/MaintenanceProgressBar';
 import { WeeklyReadingModal } from '../components/WeeklyReadingModal';
 import { exportNocibeToExcel } from '../domain/excelExport';
 import {
   computeFamilyAvailability,
   computeMilestones,
+  computeOverhaulMilestone,
   formatHours,
+  getNextMaintenanceLevel,
   MilestoneUrgency,
   URGENCY_LABELS,
 } from '../domain/scheduleEngine';
@@ -189,7 +192,7 @@ export const DashboardPage: React.FC<Props> = ({
                 <th>Équipement</th>
                 <th>Cumul compteur</th>
                 <th>Dernière maint.</th>
-                <th>Prochaine maintenance (Cycle)</th>
+                <th>Prochain entretien &amp; overhaul</th>
                 <th>Restant</th>
                 <th>Estimation</th>
                 <th>Urgence</th>
@@ -221,14 +224,43 @@ export const DashboardPage: React.FC<Props> = ({
                       <strong>{m.gammeLabel}</strong>{' '}
                       <span className="pill blue">{m.occurrenceLabel}</span>
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                      Compteur cible : {formatHours(m.nextTargetHours)}
-                    </div>
-                    <div className="progress-track">
-                      <div
-                        className="progress-fill"
-                        style={{ width: `${Math.round(m.progressFraction * 100)}%` }}
-                      />
+                    <div style={{ marginTop: 6 }}>
+                      {(() => {
+                        const oh = computeOverhaulMilestone(
+                          m.equipment,
+                          data.profile.lastReadingDate,
+                          m
+                        );
+                        const showNext = !oh || !oh.sameAsNextMaintenance;
+                        return (
+                          <>
+                            {showNext && (
+                              <MaintenanceProgressBar
+                                title="Prochain entretien"
+                                progressRatio={m.progressFraction}
+                                remainingHours={m.remainingHours}
+                                targetText={`cible ${formatHours(m.nextTargetHours)}`}
+                                dateText={m.estimatedDate}
+                                level={getNextMaintenanceLevel(m.remainingHours)}
+                              />
+                            )}
+                            {oh && (
+                              <div
+                                title={`Alerte ${oh.alertDays} jours avant (≈ ${formatHours(oh.thresholdHours)}${oh.thresholdBasedOnAverage ? '' : ', seuil fixe'})`}
+                              >
+                                <MaintenanceProgressBar
+                                  title={`Overhaul ${formatHours(oh.intervalHours)}`}
+                                  progressRatio={oh.progressRatio}
+                                  remainingHours={oh.remainingHours}
+                                  targetText={`cible ${formatHours(oh.targetCounterHours)}`}
+                                  dateText={oh.estimatedDate}
+                                  level={oh.level}
+                                />
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   </td>
                   <td>{formatHours(m.remainingHours)}</td>
