@@ -38,7 +38,7 @@ type Tab = 'dashboard' | 'planning' | 'equipment' | 'history' | 'pdf';
 export function App() {
   const [data, setData] = useState<NocibeStoreData>(() => loadStoreData());
   const [tab, setTab] = useState<Tab>('dashboard');
-  const [, setSyncStatus] = useState<SyncStatus>('disabled');
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('disabled');
   const skipNextRemotePush = useRef(false);
   const [dark, setDark] = useState<boolean>(() => {
     if (typeof window !== 'undefined' && window.matchMedia) {
@@ -213,6 +213,15 @@ export function App() {
             {dark ? 'Mode clair' : 'Mode sombre'}
           </button>
           <div>Relevé : {data.profile.lastReadingDate}</div>
+          <div style={{ marginTop: 4, fontSize: 11, opacity: 0.9 }}>
+            {syncStatus === 'synced'
+              ? '☁️ Synchronisé'
+              : syncStatus === 'connecting'
+              ? '⏳ Connexion Cloud...'
+              : syncStatus === 'error'
+              ? '⚠️ Synchro erreur (local)'
+              : '💾 Mode local'}
+          </div>
         </div>
       </aside>
 

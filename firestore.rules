@@ -311,5 +311,13 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(defectId);
       }
     }
+
+    // Shared plant state for NOCIBE web app (no auth screen yet)
+    match /plant_state/{docId} {
+      allow get, list: if docId == 'nocibe_main';
+      allow create, update: if docId == 'nocibe_main' &&
+                               request.resource.data.equipments is list &&
+                               request.resource.data.profile is map;
+    }
   }
 }

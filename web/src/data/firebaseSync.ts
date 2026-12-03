@@ -16,16 +16,24 @@ const COLLECTION_NAME = 'plant_state';
 const DOCUMENT_ID = 'nocibe_main';
 
 function getFirebaseConfig() {
-  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY as string | undefined;
-  const authDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined;
-  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined;
-  const storageBucket = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET as string | undefined;
-  const messagingSenderId = import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID as string | undefined;
-  const appId = import.meta.env.VITE_FIREBASE_APP_ID as string | undefined;
-
-  if (!apiKey || !projectId) {
-    return null;
-  }
+  const apiKey =
+    (import.meta.env.VITE_FIREBASE_API_KEY as string | undefined) ||
+    'AIzaSyBzlfDbI0Rqy-TXLDxL6mZiBbNt1AMzLRA';
+  const authDomain =
+    (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined) ||
+    'gen-lang-client-0611306700.firebaseapp.com';
+  const projectId =
+    (import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined) ||
+    'gen-lang-client-0611306700';
+  const storageBucket =
+    (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET as string | undefined) ||
+    'gen-lang-client-0611306700.firebasestorage.app';
+  const messagingSenderId =
+    (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID as string | undefined) ||
+    '687368167588';
+  const appId =
+    (import.meta.env.VITE_FIREBASE_APP_ID as string | undefined) ||
+    '1:687368167588:web:11a5916115b2fc542d0631';
 
   return {
     apiKey,
@@ -46,7 +54,9 @@ function getDb(): Firestore | null {
 
   const app: FirebaseApp =
     getApps().length > 0 ? getApps()[0] : initializeApp(config);
-  const databaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID as string | undefined;
+  const databaseId =
+    (import.meta.env.VITE_FIREBASE_DATABASE_ID as string | undefined) ||
+    'ai-studio-android-nocibepl-c080b5a2-bf68-432a-87da-5f6cad4e6543';
   cachedDb = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
   return cachedDb;
 }
