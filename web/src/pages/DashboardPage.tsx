@@ -246,7 +246,7 @@ export const DashboardPage: React.FC<Props> = ({
                             )}
                             {oh && (
                               <div
-                                title={`Alerte ${oh.alertDays} jours avant (≈ ${formatHours(oh.thresholdHours)}${oh.thresholdBasedOnAverage ? '' : ', seuil fixe'})`}
+                                title={`Alerte overhaul à ${formatHours(oh.thresholdHours)} de l'échéance`}
                               >
                                 <MaintenanceProgressBar
                                   title={`Overhaul ${formatHours(oh.intervalHours)}`}

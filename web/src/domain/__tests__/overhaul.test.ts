@@ -36,27 +36,16 @@ function makeEq(overrides: Partial<Equipment> = {}): Equipment {
 }
 
 describe('seuil d’alerte overhaul', () => {
-  it('générateurs : 30 jours convertis avec la moyenne', () => {
-    const r = getOverhaulAlertThresholdHours('GTG', 750);
-    expect(r.alertDays).toBe(30);
-    expect(r.thresholdHours).toBe(739);
-    expect(r.basedOnAverage).toBe(true);
-    expect(getOverhaulAlertThresholdHours('SDMO', 667).thresholdHours).toBe(657);
+  it('générateurs (GTG, SDMO, turbos) : 700 h', () => {
+    expect(getOverhaulAlertThresholdHours('GTG')).toBe(700);
+    expect(getOverhaulAlertThresholdHours('SDMO')).toBe(700);
+    expect(getOverhaulAlertThresholdHours('TURBO')).toBe(700);
   });
 
-  it('auxiliaires et compresseurs : 15 jours', () => {
-    expect(getOverhaulAlertThresholdHours('AUXILIARY', 500).thresholdHours).toBe(246);
-    expect(getOverhaulAlertThresholdHours('COMPRESSOR', 200).thresholdHours).toBe(99);
-    expect(getOverhaulAlertThresholdHours('AUXILIARY', 500).alertDays).toBe(15);
-  });
-
-  it('sans moyenne : seuils fixes 700 h / 350 h', () => {
-    expect(getOverhaulAlertThresholdHours('GTG', 0)).toEqual({
-      thresholdHours: 700,
-      alertDays: 30,
-      basedOnAverage: false,
-    });
-    expect(getOverhaulAlertThresholdHours('COMPRESSOR', 0).thresholdHours).toBe(350);
+  it('auxiliaires et compresseurs : 350 h', () => {
+    expect(getOverhaulAlertThresholdHours('AUXILIARY')).toBe(350);
+    expect(getOverhaulAlertThresholdHours('COMPRESSOR')).toBe(350);
+    expect(getOverhaulAlertThresholdHours('BOILER')).toBe(350);
   });
 });
 
@@ -71,7 +60,7 @@ describe('computeOverhaulMilestone', () => {
     expect(oh.estimatedDate).not.toBe('—');
   });
 
-  it('passe en alerte dans le mois qui précède, en rouge une fois dépassé', () => {
+  it('passe en alerte à 700 h de l’échéance, en rouge une fois dépassé', () => {
     expect(computeOverhaulMilestone(makeEq({ currentHours: 87800 }), '26/11/2026')!.level).toBe('ALERT');
     expect(computeOverhaulMilestone(makeEq({ currentHours: 87700 }), '26/11/2026')!.level).toBe('OK');
     const late = computeOverhaulMilestone(makeEq({ currentHours: 88600 }), '26/11/2026')!;
@@ -81,7 +70,7 @@ describe('computeOverhaulMilestone', () => {
     expect(late.estimatedDate).toBe('Immédiat');
   });
 
-  it('auxiliaire : alerte 15 jours avant', () => {
+  it('auxiliaire : alerte à 350 h de l’échéance', () => {
     const aux = makeEq({
       id: 'cent_1',
       code: 'CENT 1',
@@ -95,9 +84,10 @@ describe('computeOverhaulMilestone', () => {
     });
     const oh = computeOverhaulMilestone(aux, '26/11/2026')!;
     expect(oh.targetCounterHours).toBe(16000);
-    expect(oh.thresholdHours).toBe(246);
+    expect(oh.thresholdHours).toBe(350);
     expect(oh.level).toBe('ALERT');
-    expect(computeOverhaulMilestone({ ...aux, currentHours: 15700 }, '26/11/2026')!.level).toBe('OK');
+    expect(computeOverhaulMilestone({ ...aux, currentHours: 15650 }, '26/11/2026')!.level).toBe('ALERT');
+    expect(computeOverhaulMilestone({ ...aux, currentHours: 15600 }, '26/11/2026')!.level).toBe('OK');
   });
 
   it('une seule barre quand le prochain entretien est l’overhaul', () => {
@@ -138,17 +128,17 @@ describe('barres des turbos', () => {
     ...o,
   });
 
-  it('révision 12 000 h en alerte au mois précédent, cartouche en vert', () => {
+  it('révision 12 000 h en alerte à 700 h, cartouche en vert', () => {
     const bars = computeTurboProgressBars(turbo(), [gtg]);
     expect(bars.overhaul.hours).toBe(11500);
     expect(bars.overhaul.remainingHours).toBe(500);
-    expect(bars.overhaul.thresholdHours).toBe(739);
+    expect(bars.overhaul.thresholdHours).toBe(700);
     expect(bars.overhaul.level).toBe('ALERT');
     expect(bars.cartridge.hours).toBe(41000);
     expect(bars.cartridge.level).toBe('OK');
   });
 
-  it('cartouche dépassée en rouge, turbo en stock avec seuil fixe 700 h', () => {
+  it('cartouche dépassée en rouge, turbo en stock en alerte à 700 h', () => {
     const bars = computeTurboProgressBars(turbo({ cartridgeHours: 40000 }), [gtg]);
     expect(bars.cartridge.level).toBe('OVERDUE');
     const stock = computeTurboProgressBars(

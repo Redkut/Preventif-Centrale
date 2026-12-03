@@ -103,21 +103,15 @@ export function computeEffectiveTurboHours(
 }
 
 /**
- * Deux barres par turbo : révision 12 000 h et cartouche 48 000 h.
- * Préavis des générateurs (30 jours) calculé avec la moyenne du GTG porteur,
- * ou seuil fixe de 700 h pour un turbo en stock / en maintenance.
+ * Deux barres par turbo : révision 12 000 h et cartouche 48 000 h,
+ * avec le seuil d'alerte des générateurs (700 h).
  */
 export function computeTurboProgressBars(
   turbo: TurboUnit,
   equipments: Equipment[]
 ): { overhaul: TurboProgressBar; cartridge: TurboProgressBar } {
   const eff = computeEffectiveTurboHours(turbo, equipments);
-  const gtg =
-    turbo.status === 'MONTE' && turbo.mountedOnGtgId
-      ? equipments.find((e) => e.id === turbo.mountedOnGtgId)
-      : undefined;
-  const avg = gtg && gtg.status !== 'A' && !gtg.fixedCounter ? gtg.monthlyAvgHours : 0;
-  const { thresholdHours } = getOverhaulAlertThresholdHours('TURBO', avg);
+  const thresholdHours = getOverhaulAlertThresholdHours('TURBO');
 
   const build = (label: string, hours: number, intervalHours: number): TurboProgressBar => {
     const remainingHours = Math.round((intervalHours - hours) * 100) / 100;
