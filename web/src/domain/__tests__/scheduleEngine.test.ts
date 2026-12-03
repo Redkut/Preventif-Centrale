@@ -7,6 +7,7 @@ import {
   computeEquipmentMilestone,
   computeFamilyAvailability,
   computeMilestones,
+  computeOverhaulMilestone,
   getDefaultMaintenanceTiers,
   getEffectiveMaintenanceTiers,
   parseReadingYearMonth,
@@ -85,6 +86,22 @@ describe('scheduleEngine', () => {
         [12000, 'Entretien 4 000 h (Intermédiaire)', 'INTERMEDIATE'],
         [16000, 'Overhaul 16 000 h (Majeur)', 'MAJOR'],
       ]);
+    });
+
+    it('non-régression : seuls GTG (24k) et SDMO (16k) ont un cycle Overhaul, tous les autres équipements sont inchangés', () => {
+      const seed = createSeedData();
+      const expectedMajor = (e: Equipment): number => {
+        if (e.category === 'GTG') return 24000;
+        if (e.category === 'SDMO') return 16000;
+        if (e.category === 'TURBO') return 48000;
+        if (e.id === 'hfo_1' || e.id === 'hfo_2') return 12000;
+        return 8000;
+      };
+      for (const e of seed.equipments) {
+        expect(e.majorIntervalHours, e.id).toBe(expectedMajor(e));
+        const last = getEffectiveMaintenanceTiers(e).slice(-1)[0].intervalHours;
+        expect(last, e.id).toBe(expectedMajor(e));
+      }
     });
 
     it('retourne les 4 paliers officiels Turbos GTG (12k / 24k / 36k / 48k)', () => {
@@ -229,9 +246,15 @@ describe('scheduleEngine', () => {
       const mSdmo4 = computeEquipmentMilestone(sdmo4, seed.profile.lastReadingDate);
       expect(mSdmo4.urgency).toBe('OUT_OF_SERVICE');
 
+      const gtg1 = seed.equipments.find((e) => e.id === 'gtg_1')!;
+      const mGtg1 = computeEquipmentMilestone(gtg1, seed.profile.lastReadingDate);
+      expect(mGtg1.urgency).toBe('REVISION');
+
+      // GTG 2 tourne : Overhaul 24k (base 48 000 h → 72 000 h) en retard jusqu'à la révision de mi-janv. 2027
       const gtg2 = seed.equipments.find((e) => e.id === 'gtg_2')!;
       const mGtg2 = computeEquipmentMilestone(gtg2, seed.profile.lastReadingDate);
-      expect(mGtg2.urgency).toBe('REVISION');
+      expect(mGtg2.urgency).toBe('OVERDUE');
+      expect(mGtg2.targetCounterHours).toBe(72000);
 
       expect(computeMilestones(seed.equipments, seed.profile.lastReadingDate).length).toBe(28);
       expect(
@@ -275,8 +298,8 @@ describe('scheduleEngine', () => {
 
       const mCustom = computeEquipmentMilestone(customGtg1, seed.profile.lastReadingDate);
       expect(mCustom.gammeLabel).toBe('Entretien spécial 2 500 h (Mineur)');
-      expect(mCustom.targetCounterHours).toBe(79000);
-      expect(mCustom.remainingHours).toBe(1000);
+      expect(mCustom.targetCounterHours).toBe(79192);
+      expect(mCustom.remainingHours).toBe(1192);
 
       // Un autre équipement de la famille GTG garde ses paliers par défaut
       const gtgOther = seed.equipments.find((e) => e.id === 'gtg_3')!;
@@ -514,7 +537,7 @@ describe('scheduleEngine', () => {
       expect(nextMilestone.targetCounterHours).toBe(82500);
     });
 
-    it('réinitialise lastMajorHours sur MAJOR et conserve la continuité du compteur d’occurrences', () => {
+    it('la révision 12k d’un GTG (Majeur intermédiaire) ne réinitialise pas le cycle 24k', () => {
       const gtg3 = makeBaseEquipment({
         id: 'gtg_3',
         code: 'GTG 3',
@@ -524,26 +547,83 @@ describe('scheduleEngine', () => {
         revisionEndMonth: '2026-12',
       });
 
-      const afterMajor = recordCompletedMaintenance(gtg3, {
+      const after12k = recordCompletedMaintenance(gtg3, {
         tierType: 'MAJOR',
         gammeLabel: 'Révision 12 000 h (Majeur)',
         maintenanceDate: '15/12/2026',
         counterHours: 81029,
       });
 
-      expect(afterMajor.lastMajorHours).toBe(81029);
+      expect(after12k.lastMajorHours).toBe(68287);
+      expect(after12k.revisionEndMonth).toBe('');
+      expect(after12k.lastMaintenanceGamme).toBe('Révision 12 000 h (Majeur)');
+      expect(after12k.lastMaintenanceCounterHours).toBe(81029);
+
+      // Reprise à 3k dans le même cycle : cible 68 287 + 15 000, Overhaul toujours à 92 287 h
+      const next = computeEquipmentMilestone({ ...after12k, currentHours: 82000 }, '01/02/2027');
+      expect(next.gammeLabel).toBe('Entretien 3 000 h (Mineur)');
+      expect(next.targetCounterHours).toBe(83287);
+      const oh = computeOverhaulMilestone({ ...after12k, currentHours: 82000 }, '01/02/2027');
+      expect(oh!.targetCounterHours).toBe(92287);
+    });
+
+    it('l’Overhaul 24k (fin de cycle) réinitialise lastMajorHours et repart au palier 3k', () => {
+      const gtg3 = makeBaseEquipment({
+        id: 'gtg_3',
+        code: 'GTG 3',
+        category: 'GTG',
+        currentHours: 92300,
+        lastMajorHours: 68287,
+        revisionEndMonth: '2027-06',
+      });
+
+      const afterMajor = recordCompletedMaintenance(gtg3, {
+        tierType: 'MAJOR',
+        gammeLabel: 'Overhaul 24 000 h (Majeur)',
+        maintenanceDate: '15/06/2027',
+        counterHours: 92300,
+      });
+
+      expect(afterMajor.lastMajorHours).toBe(92300);
       expect(afterMajor.revisionEndMonth).toBe('');
-      expect(afterMajor.lastMaintenanceGamme).toBe('Révision 12 000 h (Majeur)');
-      expect(afterMajor.lastMaintenanceCounterHours).toBe(81029);
+      expect(afterMajor.lastMaintenanceGamme).toBe('Overhaul 24 000 h (Majeur)');
 
       const nextCycle3k = computeEquipmentMilestone(
-        { ...afterMajor, currentHours: 82000 },
-        '01/02/2027'
+        { ...afterMajor, currentHours: 93000 },
+        '01/07/2027'
       );
       expect(nextCycle3k.gammeLabel).toBe('Entretien 3 000 h (Mineur)');
-      expect(nextCycle3k.targetCounterHours).toBe(84029);
-      expect(nextCycle3k.occurrenceNumber).toBe(2);
-      expect(nextCycle3k.occurrenceLabel).toBe('2e Maint.');
+      expect(nextCycle3k.targetCounterHours).toBe(95300);
+    });
+
+    it('SDMO : la révision 8k ne réinitialise pas, l’Overhaul 16k oui', () => {
+      const sdmo = makeBaseEquipment({
+        id: 'sdmo_1',
+        code: 'SDMO 1',
+        category: 'SDMO',
+        currentHours: 29300,
+        lastMajorHours: 21203,
+        minorIntervalHours: 2000,
+        intermediateIntervalHours: 4000,
+        majorIntervalHours: 16000,
+      });
+      const after8k = recordCompletedMaintenance(sdmo, {
+        tierType: 'MAJOR',
+        gammeLabel: 'Révision 8 000 h (Majeur)',
+        maintenanceDate: '01/03/2027',
+        counterHours: 29300,
+      });
+      expect(after8k.lastMajorHours).toBe(21203);
+      const after16k = recordCompletedMaintenance(
+        { ...sdmo, currentHours: 37300 },
+        {
+          tierType: 'MAJOR',
+          gammeLabel: 'Overhaul 16 000 h (Majeur)',
+          maintenanceDate: '01/03/2028',
+          counterHours: 37300,
+        }
+      );
+      expect(after16k.lastMajorHours).toBe(37300);
     });
 
     it('protège baseCountBeforeLastMajor contre les clés Object.prototype (constructor / toString)', () => {
@@ -625,7 +705,7 @@ describe('scheduleEngine', () => {
       expect(tiers[0].tierType).toBe('MINOR');
     });
 
-    it('ne retourne pas Immédiat sur compteur figé ou arrêt en révision et évite OVERDUE sur GTG 2', () => {
+    it('ne retourne pas Immédiat sur compteur figé ou arrêt en révision (GTG 1 en Overhaul)', () => {
       const seed = createSeedData();
       const cent1 = seed.equipments.find((e) => e.id === 'cent_1')!;
       const mCent1 = computeEquipmentMilestone(cent1, seed.profile.lastReadingDate);
@@ -633,14 +713,14 @@ describe('scheduleEngine', () => {
       expect(mCent1.estimatedMonthLabel).toBe('—');
       expect(mCent1.estimatedDate).toBe('—');
 
-      const gtg2 = seed.equipments.find((e) => e.id === 'gtg_2')!;
-      const mGtg2 = computeEquipmentMilestone(gtg2, seed.profile.lastReadingDate);
-      expect(mGtg2.urgency).toBe('REVISION');
-      expect(mGtg2.estimatedMonthLabel).toBe('—');
-      expect(mGtg2.estimatedDate).toBe('—');
+      const gtg1 = seed.equipments.find((e) => e.id === 'gtg_1')!;
+      const mGtg1 = computeEquipmentMilestone(gtg1, seed.profile.lastReadingDate);
+      expect(mGtg1.urgency).toBe('REVISION');
+      expect(mGtg1.estimatedMonthLabel).toBe('—');
+      expect(mGtg1.estimatedDate).toBe('—');
 
       const rows = buildPlanningMatrix(
-        [gtg2],
+        [gtg1],
         seed.overrides,
         2026,
         2027,

@@ -429,7 +429,10 @@ export function buildCustomTiersFromLegacyIntervals(
   const is3kFamily = eq.category === 'GTG' || isHfoSeparator(eq);
   const stdMinor = is3kFamily ? 3000 : 2000;
   const stdInter = is3kFamily ? 6000 : 4000;
-  const stdMajor = is3kFamily ? 12000 : 8000;
+  const stdMajor = defaults[defaults.length - 1]?.intervalHours ?? (is3kFamily ? 12000 : 8000);
+  // Anciens cycles « majeur » équivalents aux nouveaux cycles Overhaul (GTG 12k→24k, SDMO 8k→16k)
+  const equivalentMajors =
+    eq.category === 'GTG' ? [12000, 24000] : eq.category === 'SDMO' ? [8000, 16000] : [stdMajor];
 
   const minor = Number.isFinite(eq.minorIntervalHours) && eq.minorIntervalHours > 0 ? eq.minorIntervalHours : stdMinor;
   const inter =
@@ -441,7 +444,7 @@ export function buildCustomTiersFromLegacyIntervals(
       ? Math.max(inter, eq.majorIntervalHours)
       : stdMajor;
 
-  if (minor === stdMinor && inter === stdInter && major === stdMajor) {
+  if (minor === stdMinor && inter === stdInter && equivalentMajors.includes(major)) {
     return defaults;
   }
 
@@ -1149,6 +1152,29 @@ export function recordCompletedMaintenance(
     trimmedNote && trimmedNote.length > 0
       ? trimmedNote
       : `${input.gammeLabel} effectuée (${input.maintenanceDate})`;
+
+  const closesCycle = (() => {
+    if (input.tierType !== 'MAJOR') return false;
+    const allTiers = getEffectiveMaintenanceTiers(equipment);
+    const lastInterval = allTiers[allTiers.length - 1]?.intervalHours ?? 0;
+    const key = normalizeGammeKey(input.gammeLabel);
+    const matched = allTiers.find(
+      (t) => t.tierType === 'MAJOR' && normalizeGammeKey(t.gammeLabel) === key
+    );
+    // Palier « Majeur » intermédiaire (ex. révision 12k d'un cycle Overhaul 24k) : le cycle continue
+    return !(matched && matched.intervalHours < lastInterval);
+  })();
+
+  if (input.tierType === 'MAJOR' && !closesCycle) {
+    return {
+      ...equipment,
+      lastMaintenanceGamme: input.gammeLabel,
+      lastMaintenanceCounterHours: equipment.hasHourCounter ? counter : undefined,
+      lastMaintenanceDate: input.maintenanceDate,
+      revisionEndMonth: '',
+      observationText: nextObservation,
+    };
+  }
 
   if (input.tierType === 'MAJOR') {
     const tiers = getEffectiveMaintenanceTiers(equipment);
