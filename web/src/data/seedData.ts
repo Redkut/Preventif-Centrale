@@ -1,3 +1,4 @@
+import { getDefaultTurboUnits } from '../domain/turboManager';
 import { getDefaultMaintenanceTiers } from '../domain/scheduleEngine';
 import { Equipment, HourReadingItem, NocibeStoreData } from '../types/nocibe';
 
@@ -940,6 +941,7 @@ export function createSeedData(): NocibeStoreData {
     }));
 
   return {
+    turboUnits: getDefaultTurboUnits(equipments),
     profile: {
       id: 'main',
       plantName: 'CENTRALE ELECTRIQUE NOCIBE',

@@ -102,6 +102,13 @@ export function swapTurboOnGtg(
   const gtgCurrentHours = gtg?.currentHours ?? 0;
   const trimmedSerial = newSerialNumber.trim().toUpperCase();
   if (!trimmedSerial) return turboUnits;
+  const alreadyMounted = turboUnits.some(
+    (t) =>
+      t.status === 'MONTE' &&
+      t.mountedOnGtgId === gtgId &&
+      t.serialNumber.trim().toUpperCase() === trimmedSerial
+  );
+  if (alreadyMounted) return turboUnits;
 
   const updated = turboUnits.map((t) => {
     if (t.mountedOnGtgId === gtgId && t.status === 'MONTE') {
@@ -123,8 +130,12 @@ export function swapTurboOnGtg(
 
   if (existingIndex >= 0) {
     const existing = updated[existingIndex];
+    // Fige les heures acquises si le turbo vient d'un autre GTG
+    const eff = computeEffectiveTurboHours(existing, equipments);
     updated[existingIndex] = {
       ...existing,
+      hoursSinceOverhaul: eff.overhaulHours,
+      cartridgeHours: eff.cartridgeHours,
       mountedOnGtgId: gtgId,
       mountedAtGtgHours: gtgCurrentHours,
       status: 'MONTE',

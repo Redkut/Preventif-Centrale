@@ -5,6 +5,8 @@ import {
   getDefaultTurboUnits,
   swapTurboOnGtg,
 } from '../turboManager';
+import { parseAndValidateImportJson } from '../../data/storage';
+import { createSeedData } from '../../data/seedData';
 import { Equipment, TurboUnit } from '../../types/nocibe';
 
 function makeGtg(id: string, code: string, currentHours: number, lastMajorHours = 60000): Equipment {
@@ -103,5 +105,35 @@ describe('turboManager', () => {
     const effJjk = computeEffectiveTurboHours(jjkOnGtg3, equipments);
     expect(effJjk.overhaulHours).toBe(1500);
     expect(effJjk.cartridgeHours).toBe(37500);
+  });
+
+  it('conserve les turbos après sauvegarde puis rechargement', () => {
+    const data = createSeedData();
+    data.turboUnits = swapTurboOnGtg(data.turboUnits!, data.equipments, 'gtg_1', 'KLJ1234');
+    const result = parseAndValidateImportJson(JSON.stringify(data));
+    expect(result.ok && result.data.turboUnits).toEqual(data.turboUnits);
+  });
+
+  it('initialise les turbos des anciennes données et refuse un turbo invalide', () => {
+    const data = createSeedData();
+    delete data.turboUnits;
+    const old = parseAndValidateImportJson(JSON.stringify(data));
+    expect(old.ok && old.data.turboUnits?.length).toBe(4);
+    const bad = parseAndValidateImportJson(JSON.stringify({ ...data, turboUnits: [{ id: 'x' }] }));
+    expect(bad.ok).toBe(false);
+  });
+
+  it('conserve les heures acquises lors d’un transfert direct entre deux GTG', () => {
+    const equipments = [makeGtg('gtg_1', 'GTG 1', 74000), makeGtg('gtg_3', 'GTG 3', 71000)];
+    const units: TurboUnit[] = [
+      {
+        id: 't1', serialNumber: 'JJK1234', mountedOnGtgId: 'gtg_1', mountedAtGtgHours: 72000,
+        hoursSinceOverhaul: 100, cartridgeHours: 200, status: 'MONTE',
+      },
+    ];
+    const moved = swapTurboOnGtg(units, equipments, 'gtg_3', 'JJK1234')[0];
+    expect(moved.hoursSinceOverhaul).toBe(2100);
+    expect(moved.cartridgeHours).toBe(2200);
+    expect(swapTurboOnGtg(units, equipments, 'gtg_1', 'jjk1234')).toBe(units);
   });
 });
