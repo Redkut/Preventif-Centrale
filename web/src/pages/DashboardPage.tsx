@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Download, Plus } from 'lucide-react';
+import { DashboardCharts } from '../components/DashboardCharts';
 import { WeeklyReadingModal } from '../components/WeeklyReadingModal';
+import { exportNocibeToExcel } from '../domain/excelExport';
 import {
   computeFamilyAvailability,
   computeMilestones,
@@ -80,9 +82,14 @@ export const DashboardPage: React.FC<Props> = ({
             Dernier relevé : <strong>{data.profile.lastReadingDate}</strong>
           </p>
         </div>
-        <button className="btn btn-accent" onClick={() => setShowModal(true)}>
-          <Plus size={16} /> Relevé hebdomadaire
-        </button>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <button className="btn" onClick={() => exportNocibeToExcel(data)}>
+            <Download size={16} /> Exporter Excel
+          </button>
+          <button className="btn btn-accent" onClick={() => setShowModal(true)}>
+            <Plus size={16} /> Relevé hebdomadaire
+          </button>
+        </div>
       </div>
 
       <div className="kpi-grid">
@@ -112,6 +119,8 @@ export const DashboardPage: React.FC<Props> = ({
           <div className="kpi-sub">Suivi approvisionnement</div>
         </div>
       </div>
+
+      <DashboardCharts data={data} familyAvailability={familyAvailability} />
 
       <div className="card">
         <div
