@@ -10,6 +10,7 @@
     "test": "vitest run src"
   },
   "dependencies": {
+    "firebase": "^13.4.0",
     "jspdf": "^2.5.2",
     "jspdf-autotable": "^3.8.4",
     "lucide-react": "^0.468.0",

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Calendar,
   CalendarClock,
@@ -13,6 +13,11 @@ import {
   resetStoreData,
   saveStoreData,
 } from './data/storage';
+import {
+  pushRemoteStore,
+  subscribeToRemoteStore,
+  SyncStatus,
+} from './data/firebaseSync';
 import { removeOverride, saveOverride } from './domain/completion';
 import { DashboardPage } from './pages/DashboardPage';
 import { EquipmentOrdersPage } from './pages/EquipmentOrdersPage';
@@ -33,6 +38,8 @@ type Tab = 'dashboard' | 'planning' | 'equipment' | 'history' | 'pdf';
 export function App() {
   const [data, setData] = useState<NocibeStoreData>(() => loadStoreData());
   const [tab, setTab] = useState<Tab>('dashboard');
+  const [, setSyncStatus] = useState<SyncStatus>('disabled');
+  const skipNextRemotePush = useRef(false);
   const [dark, setDark] = useState<boolean>(() => {
     if (typeof window !== 'undefined' && window.matchMedia) {
       return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -41,7 +48,23 @@ export function App() {
   });
 
   useEffect(() => {
+    const unsubscribe = subscribeToRemoteStore(
+      (remoteData) => {
+        skipNextRemotePush.current = true;
+        setData(remoteData);
+      },
+      setSyncStatus
+    );
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
     saveStoreData(data);
+    if (skipNextRemotePush.current) {
+      skipNextRemotePush.current = false;
+      return;
+    }
+    void pushRemoteStore(data, setSyncStatus);
   }, [data]);
 
   useEffect(() => {
