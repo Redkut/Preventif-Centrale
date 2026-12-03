@@ -947,7 +947,7 @@ export function createSeedData(): NocibeStoreData {
       plantName: 'CENTRALE ELECTRIQUE NOCIBE',
       lastReadingDate: DEFAULT_READING_DATE,
       planningStartYear: 2026,
-      planningEndYear: 2027,
+      planningEndYear: 2028,
       signatories: [
         'Chef Section Préparation Mécanique|Prince FAKEYE',
         'Chef Service Production CENTRALE|BOSSA DESIRE',

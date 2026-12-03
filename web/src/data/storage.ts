@@ -224,7 +224,7 @@ export function normalizeStoreData(raw: NocibeStoreData): NocibeStoreData {
       ? raw.profile.planningStartYear
       : seed.profile.planningStartYear,
     planningEndYear: Number.isFinite(raw.profile.planningEndYear)
-      ? raw.profile.planningEndYear
+      ? Math.max(seed.profile.planningEndYear, raw.profile.planningEndYear)
       : seed.profile.planningEndYear,
     signatories: Array.isArray(raw.profile.signatories)
       ? raw.profile.signatories.filter((s): s is string => typeof s === 'string')
