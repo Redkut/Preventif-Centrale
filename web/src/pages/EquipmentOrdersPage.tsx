@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { TierConfigurator } from '../components/TierConfigurator';
+import { TurboUnitsPanel } from '../components/TurboUnitsPanel';
 import {
   formatHours,
   getEffectiveMaintenanceTiers,
@@ -18,6 +19,7 @@ import {
   ORDER_STATUS_LABELS,
   OrderStatus,
   PurchaseOrder,
+  TurboUnit,
 } from '../types/nocibe';
 
 interface Props {
@@ -28,6 +30,7 @@ interface Props {
   onDeleteOrder: (id: string) => void;
   onSaveDefect: (def: DefectRecord) => void;
   onDeleteDefect: (id: string) => void;
+  onSaveTurboUnits?: (units: TurboUnit[]) => void;
 }
 
 export const EquipmentOrdersPage: React.FC<Props> = ({
@@ -38,8 +41,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
   onDeleteOrder,
   onSaveDefect,
   onDeleteDefect,
+  onSaveTurboUnits,
 }) => {
-  const [subTab, setSubTab] = useState<'equipments' | 'orders' | 'defects'>('equipments');
+  const [subTab, setSubTab] = useState<'equipments' | 'turbos' | 'orders' | 'defects'>('equipments');
   const [search, setSearch] = useState('');
   const [familyFilter, setFamilyFilter] = useState<'ALL' | EquipmentCategory>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | EquipmentStatus>('ALL');
@@ -138,6 +142,12 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
           Équipements ({data.equipments.length})
         </button>
         <button
+          className={`tab-chip ${subTab === 'turbos' ? 'active' : ''}`}
+          onClick={() => setSubTab('turbos')}
+        >
+          Turbos & Cartouches
+        </button>
+        <button
           className={`tab-chip ${subTab === 'orders' ? 'active' : ''}`}
           onClick={() => setSubTab('orders')}
         >
@@ -151,6 +161,16 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
         </button>
       </div>
 
+      {subTab === 'turbos' && (
+        <TurboUnitsPanel
+          equipments={data.equipments}
+          turboUnits={data.turboUnits}
+          onSaveTurboUnits={(units) => onSaveTurboUnits?.(units)}
+        />
+      )}
+
+      {subTab !== 'turbos' && (
+      <>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <input
           type="text"
@@ -904,6 +924,8 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
             </div>
           </form>
         </div>
+      )}
+      </>
       )}
     </div>
   );

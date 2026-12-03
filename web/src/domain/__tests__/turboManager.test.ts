@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import {
+  completeTurboMaintenance,
+  computeEffectiveTurboHours,
+  getDefaultTurboUnits,
+  swapTurboOnGtg,
+} from '../turboManager';
+import { Equipment, TurboUnit } from '../../types/nocibe';
+
+function makeGtg(id: string, code: string, currentHours: number, lastMajorHours = 60000): Equipment {
+  return {
+    id,
+    orderNumber: 1,
+    code,
+    name: code,
+    category: 'GTG',
+    status: 'M',
+    currentHours,
+    previousHours: currentHours - 100,
+    hasHourCounter: true,
+    fixedCounter: false,
+    monthlyAvgHours: 500,
+    lastMajorHours,
+    defectText: 'RAS',
+    solutionText: '',
+    observationText: '',
+    revisionEndMonth: '',
+    linkedOrderRef: '',
+    includeInPlanning: true,
+    minorIntervalHours: 3000,
+    intermediateIntervalHours: 12000,
+    majorIntervalHours: 24000,
+  };
+}
+
+describe('turboManager', () => {
+  it('initialise GY7989 sur GTG 3 et KH 6496 sur GTG 4', () => {
+    const equipments = [
+      makeGtg('gtg_3', 'GTG 3', 71000, 68287),
+      makeGtg('gtg_4', 'GTG 4', 65000, 61910),
+    ];
+    const units = getDefaultTurboUnits(equipments);
+    const gy = units.find((u) => u.serialNumber === 'GY7989')!;
+    const kh = units.find((u) => u.serialNumber === 'KH 6496')!;
+    expect(gy.mountedOnGtgId).toBe('gtg_3');
+    expect(gy.mountedAtGtgHours).toBe(68287);
+    expect(kh.mountedOnGtgId).toBe('gtg_4');
+    expect(kh.mountedAtGtgHours).toBe(61910);
+  });
+
+  it('continue de compter au-delà de 12 000 h et 48 000 h sans RAZ automatique', () => {
+    const gtg1 = makeGtg('gtg_1', 'GTG 1', 74500);
+    const turbo: TurboUnit = {
+      id: 't1',
+      serialNumber: 'JJK1234',
+      mountedOnGtgId: 'gtg_1',
+      mountedAtGtgHours: 62000,
+      hoursSinceOverhaul: 0,
+      cartridgeHours: 36000,
+      status: 'MONTE',
+    };
+    const eff = computeEffectiveTurboHours(turbo, [gtg1]);
+    expect(eff.overhaulHours).toBe(12500);
+    expect(eff.overhaulOverdue).toBe(true);
+    expect(eff.cartridgeHours).toBe(48500);
+    expect(eff.cartridgeOverdue).toBe(true);
+  });
+
+  it('gère la permutation JJK1234 -> KLJ1234 sur GTG 1 puis remontage de JJK1234 sur GTG 3', () => {
+    let equipments = [makeGtg('gtg_1', 'GTG 1', 74000), makeGtg('gtg_3', 'GTG 3', 71000)];
+    let units: TurboUnit[] = [
+      {
+        id: 't1',
+        serialNumber: 'JJK1234',
+        mountedOnGtgId: 'gtg_1',
+        mountedAtGtgHours: 62000,
+        hoursSinceOverhaul: 0,
+        cartridgeHours: 24000,
+        status: 'MONTE',
+      },
+    ];
+
+    // 1. Remplacement sur GTG 1 par KLJ1234
+    units = swapTurboOnGtg(units, equipments, 'gtg_1', 'KLJ1234');
+    const jjkAfterSwap = units.find((u) => u.serialNumber === 'JJK1234')!;
+    const klj = units.find((u) => u.serialNumber === 'KLJ1234')!;
+    expect(jjkAfterSwap.status).toBe('EN_MAINTENANCE');
+    expect(jjkAfterSwap.hoursSinceOverhaul).toBe(12000);
+    expect(jjkAfterSwap.cartridgeHours).toBe(36000);
+    expect(klj.mountedOnGtgId).toBe('gtg_1');
+    expect(klj.mountedAtGtgHours).toBe(74000);
+
+    // 2. Révision de JJK1234 (RAZ révision, cartouche conservée)
+    units = completeTurboMaintenance(units, equipments, jjkAfterSwap.id, {
+      resetOverhaul: true,
+      resetCartridge: false,
+    });
+
+    // 3. Remontage de JJK1234 sur GTG 3 à 71 000 h
+    units = swapTurboOnGtg(units, equipments, 'gtg_3', 'JJK1234');
+    equipments = [makeGtg('gtg_1', 'GTG 1', 75000), makeGtg('gtg_3', 'GTG 3', 72500)];
+    const jjkOnGtg3 = units.find((u) => u.serialNumber === 'JJK1234')!;
+    const effJjk = computeEffectiveTurboHours(jjkOnGtg3, equipments);
+    expect(effJjk.overhaulHours).toBe(1500);
+    expect(effJjk.cartridgeHours).toBe(37500);
+  });
+});

@@ -182,6 +182,18 @@ export interface PdfExportOptions {
   endYear: number;
 }
 
+export type TurboStatus = 'MONTE' | 'EN_MAINTENANCE' | 'STOCK';
+
+export interface TurboUnit {
+  id: string;
+  serialNumber: string;
+  mountedOnGtgId: string | null;
+  mountedAtGtgHours: number;
+  hoursSinceOverhaul: number;
+  cartridgeHours: number;
+  status: TurboStatus;
+}
+
 export interface NocibeStoreData {
   profile: PlantProfile;
   equipments: Equipment[];
@@ -189,4 +201,5 @@ export interface NocibeStoreData {
   overrides: MaintenanceOverride[];
   purchaseOrders: PurchaseOrder[];
   defects: DefectRecord[];
+  turboUnits?: TurboUnit[];
 }

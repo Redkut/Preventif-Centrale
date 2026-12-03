@@ -239,6 +239,7 @@ export function App() {
             onDeleteOrder={handleDeleteOrder}
             onSaveDefect={handleSaveDefect}
             onDeleteDefect={handleDeleteDefect}
+            onSaveTurboUnits={(turboUnits) => setData((prev) => ({ ...prev, turboUnits }))}
           />
         )}
         {tab === 'history' && (
