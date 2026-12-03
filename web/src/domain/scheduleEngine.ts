@@ -352,6 +352,47 @@ export function getDefaultMaintenanceTiers(
     ];
   }
 
+  if (eq.category === 'SDMO') {
+    return [
+      {
+        id: 't_2000',
+        intervalHours: 2000,
+        gammeLabel: 'Entretien 2 000 h (Mineur)',
+        tierType: 'MINOR',
+      },
+      {
+        id: 't_4000',
+        intervalHours: 4000,
+        gammeLabel: 'Entretien 4 000 h (Intermédiaire)',
+        tierType: 'INTERMEDIATE',
+      },
+      {
+        id: 't_8000',
+        intervalHours: 8000,
+        gammeLabel: 'Révision 8 000 h (Majeur)',
+        tierType: 'MAJOR',
+      },
+      {
+        id: 't_10000',
+        intervalHours: 10000,
+        gammeLabel: 'Entretien 2 000 h (Mineur)',
+        tierType: 'MINOR',
+      },
+      {
+        id: 't_12000',
+        intervalHours: 12000,
+        gammeLabel: 'Entretien 4 000 h (Intermédiaire)',
+        tierType: 'INTERMEDIATE',
+      },
+      {
+        id: 't_16000',
+        intervalHours: 16000,
+        gammeLabel: 'Overhaul 16 000 h (Majeur)',
+        tierType: 'MAJOR',
+      },
+    ];
+  }
+
   return [
     {
       id: 't_2000',

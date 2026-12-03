@@ -128,6 +128,12 @@ function isLegacyGtgTiers(tiers: MaintenanceTierConfig[]): boolean {
   );
 }
 
+function isLegacySdmoTiers(tiers: MaintenanceTierConfig[]): boolean {
+  if (tiers.length !== 3) return false;
+  const intervals = tiers.map((t) => t.intervalHours).sort((a, b) => a - b);
+  return intervals[0] === 2000 && intervals[1] === 4000 && intervals[2] === 8000;
+}
+
 function normalizeEquipment(eq: Equipment): Equipment {
   let tiers: MaintenanceTierConfig[];
 
@@ -158,6 +164,18 @@ function normalizeEquipment(eq: Equipment): Equipment {
       : [];
 
     if (validExisting.length === 0 || isLegacyGtgTiers(validExisting)) {
+      tiers = getDefaultMaintenanceTiers(eq);
+    } else {
+      tiers = validExisting
+        .map((t) => ({ ...t }))
+        .sort((a, b) => a.intervalHours - b.intervalHours);
+    }
+  } else if (eq.category === 'SDMO') {
+    const validExisting = Array.isArray(eq.maintenanceTiers)
+      ? eq.maintenanceTiers.filter(isValidTier)
+      : [];
+
+    if (validExisting.length === 0 || isLegacySdmoTiers(validExisting)) {
       tiers = getDefaultMaintenanceTiers(eq);
     } else {
       tiers = validExisting

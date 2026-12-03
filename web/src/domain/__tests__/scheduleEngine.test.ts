@@ -71,7 +71,7 @@ describe('scheduleEngine', () => {
       expect(tiers[3].gammeLabel).toBe('Révision 12 000 h (Majeur)');
     });
 
-    it('retourne les 3 paliers officiels SDMO (2k / 4k / 8k) sans palier 6 000 h fantôme', () => {
+    it('retourne les 6 paliers officiels SDMO (cycle Overhaul 16k : 2k / 4k / 8k puis reprise 2k / 4k et Overhaul 16k)', () => {
       const tiers = getDefaultMaintenanceTiers({
         id: 'sdmo_1',
         code: 'SDMO 1',
@@ -81,6 +81,9 @@ describe('scheduleEngine', () => {
         [2000, 'Entretien 2 000 h (Mineur)', 'MINOR'],
         [4000, 'Entretien 4 000 h (Intermédiaire)', 'INTERMEDIATE'],
         [8000, 'Révision 8 000 h (Majeur)', 'MAJOR'],
+        [10000, 'Entretien 2 000 h (Mineur)', 'MINOR'],
+        [12000, 'Entretien 4 000 h (Intermédiaire)', 'INTERMEDIATE'],
+        [16000, 'Overhaul 16 000 h (Majeur)', 'MAJOR'],
       ]);
     });
 

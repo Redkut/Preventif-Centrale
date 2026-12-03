@@ -150,7 +150,14 @@ describe('storage & seedData', () => {
       ]);
 
       const sdmo1 = res.data.equipments.find((e) => e.id === 'sdmo_1')!;
-      expect(sdmo1.maintenanceTiers?.map((t) => t.intervalHours)).toEqual([2000, 4000, 8000]);
+      expect(sdmo1.maintenanceTiers?.map((t) => t.intervalHours)).toEqual([
+        2000,
+        4000,
+        8000,
+        10000,
+        12000,
+        16000,
+      ]);
 
       const turbo1 = res.data.equipments.find((e) => e.id === 'turbo_gtg_1')!;
       expect(turbo1.maintenanceTiers?.map((t) => [t.intervalHours, t.gammeLabel])).toEqual([
