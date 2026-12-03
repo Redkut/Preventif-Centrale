@@ -628,10 +628,14 @@ export function computeEquipmentMilestone(
   let activeTierIndex = tiers.length - 1;
 
   if (hoursInCycle < majorCycle) {
+    const noLookbackCap = eq.category === 'TURBO';
     const recentOverdueIdx = tiers.findIndex(
       (t) =>
         hoursInCycle >= t.intervalHours &&
-        hoursInCycle - t.intervalHours <= OVERDUE_LOOKBACK_HOURS &&
+        (noLookbackCap ||
+          t.tierType === 'MAJOR' ||
+          t.intervalHours >= 12000 ||
+          hoursInCycle - t.intervalHours <= OVERDUE_LOOKBACK_HOURS) &&
         !isTierCompletedInCurrentCycle(eq, t, cycleBaseHours)
     );
 

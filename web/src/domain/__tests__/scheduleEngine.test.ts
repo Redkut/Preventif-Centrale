@@ -216,6 +216,34 @@ describe('scheduleEngine', () => {
       expect(m.occurrenceNumber).toBe(1);
     });
 
+    it('continue de compter le dépassement sur TURBO GTG 2 (78 496 h / 63 026 h) sans sauter à 24 000 h', () => {
+      const seed = createSeedData();
+      const turbo2 = seed.equipments.find((e) => e.id === 'turbo_gtg_2')!;
+      const m = computeEquipmentMilestone(turbo2, seed.profile.lastReadingDate);
+
+      expect(m.gammeLabel).toBe('Entretien 12 000 h');
+      expect(m.targetCounterHours).toBe(75026);
+      expect(m.remainingHours).toBe(-3470);
+      expect(m.urgency).toBe('OVERDUE');
+    });
+
+    it('continue de compter le dépassement sur GTG au-delà de 1 000 h sur le palier 12 000 h', () => {
+      const gtg = makeBaseEquipment({
+        id: 'gtg_test',
+        code: 'GTG TEST',
+        category: 'GTG',
+        currentHours: 75000,
+        lastMajorHours: 60000,
+        lastMaintenanceCounterHours: 60000,
+      });
+      const m = computeEquipmentMilestone(gtg, '26/11/2026');
+
+      expect(m.gammeLabel).toBe('Révision 12 000 h (Majeur)');
+      expect(m.targetCounterHours).toBe(72000);
+      expect(m.remainingHours).toBe(-3000);
+      expect(m.urgency).toBe('OVERDUE');
+    });
+
     it('gère les équipements avec lastMajorHours = 0 et compteur multi-cycles (HFO 2)', () => {
       const seed = createSeedData();
       const hfo2 = seed.equipments.find((e) => e.id === 'hfo_2')!;
@@ -340,20 +368,26 @@ describe('scheduleEngine', () => {
       expect(occ1.occurrenceLabel).toBe('1re Maint.');
       expect(occ1.targetCounterHours).toBe(62000);
 
-      const occ2 = computeEquipmentMilestone({ ...turboBase, currentHours: 64000 }, '26/11/2026');
+      const occ2 = computeEquipmentMilestone(
+        { ...turboBase, currentHours: 64000, lastMaintenanceCounterHours: 62000 },
+        '26/11/2026'
+      );
       expect(occ2.gammeLabel).toBe('Entretien 12 000 h');
       expect(occ2.occurrenceNumber).toBe(2);
       expect(occ2.occurrenceLabel).toBe('2e Maint.');
       expect(occ2.targetCounterHours).toBe(74000);
 
-      const occ3 = computeEquipmentMilestone({ ...turboBase, currentHours: 76000 }, '26/11/2026');
+      const occ3 = computeEquipmentMilestone(
+        { ...turboBase, currentHours: 76000, lastMaintenanceCounterHours: 74000 },
+        '26/11/2026'
+      );
       expect(occ3.gammeLabel).toBe('Entretien 12 000 h');
       expect(occ3.occurrenceNumber).toBe(3);
       expect(occ3.occurrenceLabel).toBe('3e Maint.');
       expect(occ3.targetCounterHours).toBe(86000);
 
       const occCartouche = computeEquipmentMilestone(
-        { ...turboBase, currentHours: 90000 },
+        { ...turboBase, currentHours: 90000, lastMaintenanceCounterHours: 86000 },
         '26/11/2026'
       );
       expect(occCartouche.gammeLabel).toBe('Remplacement cartouche 48 000 h');

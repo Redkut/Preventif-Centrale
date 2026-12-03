@@ -65,6 +65,11 @@ export const DashboardPage: React.FC<Props> = ({
     (m) => m.urgency === 'OVERDUE' || m.urgency === 'IMMINENT'
   ).length;
 
+  const overdueMilestones = useMemo(
+    () => milestones.filter((m) => m.remainingHours <= 0 && m.urgency === 'OVERDUE'),
+    [milestones]
+  );
+
   const openOrdersCount = data.purchaseOrders.filter(
     (o) => o.status !== 'LIVRE' && o.status !== 'ANNULE'
   ).length;
@@ -186,6 +191,45 @@ export const DashboardPage: React.FC<Props> = ({
         </div>
 
         <div className="table-wrap">
+          {overdueMilestones.length > 0 && (
+            <div
+              role="alert"
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '10px 14px',
+                marginBottom: 12,
+                borderRadius: 10,
+                border: '1px solid #ef4444',
+                background: 'rgba(239, 68, 68, 0.1)',
+                fontSize: 13,
+              }}
+            >
+              <div>
+                <strong style={{ color: '#dc2626' }}>
+                  ⚠ {overdueMilestones.length} équipement(s) en dépassement :
+                </strong>{' '}
+                <span>
+                  {overdueMilestones
+                    .map((m) => `${m.equipment.code} (${formatHours(m.remainingHours)})`)
+                    .join(' • ')}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn"
+                style={{ padding: '4px 10px', fontSize: 12 }}
+                onClick={() =>
+                  setUrgencyFilter((prev) => (prev === 'OVERDUE' ? 'ALL' : 'OVERDUE'))
+                }
+              >
+                {urgencyFilter === 'OVERDUE' ? 'Tout afficher' : 'Filtrer les dépassements'}
+              </button>
+            </div>
+          )}
           <table>
             <thead>
               <tr>
@@ -263,7 +307,15 @@ export const DashboardPage: React.FC<Props> = ({
                       })()}
                     </div>
                   </td>
-                  <td>{formatHours(m.remainingHours)}</td>
+                  <td
+                    style={
+                      m.remainingHours <= 0
+                        ? { color: 'var(--danger, #dc2626)', fontWeight: 700 }
+                        : undefined
+                    }
+                  >
+                    {formatHours(m.remainingHours)}
+                  </td>
                   <td>{m.estimatedMonthLabel}</td>
                   <td>
                     <span className={urgencyBadgeClass(m.urgency)}>
