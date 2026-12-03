@@ -30,7 +30,7 @@ export const WeeklyReadingModal: React.FC<WeeklyReadingModalProps> = ({
   const editableEquipments = useMemo(
     () =>
       [...equipments]
-        .filter((e) => e.hasHourCounter && !e.fixedCounter)
+        .filter((e) => e.hasHourCounter && !e.fixedCounter && e.category !== 'TURBO')
         .sort((a, b) => a.orderNumber - b.orderNumber),
     [equipments]
   );
@@ -67,7 +67,8 @@ export const WeeklyReadingModal: React.FC<WeeklyReadingModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    const updatedEquipments = equipments.map((eq) => {
+    const step1 = equipments.map((eq) => {
+      if (eq.category === 'TURBO') return eq;
       const raw = hoursDraft[eq.id];
       if (raw === undefined || !eq.hasHourCounter || eq.fixedCounter) return eq;
       const val = parseFloat(raw);
@@ -79,6 +80,28 @@ export const WeeklyReadingModal: React.FC<WeeklyReadingModalProps> = ({
         currentHours: nextHours,
       };
     });
+
+    const gtgById = new Map(
+      step1.filter((eq) => eq.category === 'GTG').map((eq) => [eq.id, eq])
+    );
+    const updatedEquipments = step1.map((eq) => {
+      if (eq.category !== 'TURBO') return eq;
+      const match =
+        eq.id.match(/^turbo_(gtg_\d+)$/) || eq.code.match(/GTG\s*(\d+)/i);
+      const gtgId = match
+        ? match[1].startsWith('gtg_')
+          ? match[1]
+          : `gtg_${match[1]}`
+        : null;
+      const gtg = gtgId ? gtgById.get(gtgId) : undefined;
+      if (!gtg || gtg.currentHours === eq.currentHours) return eq;
+      return {
+        ...eq,
+        previousHours: eq.currentHours,
+        currentHours: gtg.currentHours,
+      };
+    });
+
     onSubmit(
       readingDate.trim() || defaultReadingDate,
       note.trim(),
