@@ -42,7 +42,7 @@ function makeBaseEquipment(overrides: Partial<Equipment> = {}): Equipment {
 
 describe('scheduleEngine', () => {
   describe('getDefaultMaintenanceTiers & cycles constructeurs', () => {
-    it('retourne les 4 paliers officiels GTG (3k / 6k / 9k / 12k)', () => {
+    it('retourne les 8 paliers officiels GTG (cycle Overhaul 24k : 3k / 6k / 9k / 12k puis reprise 3k..9k et Overhaul 24k)', () => {
       const tiers = getDefaultMaintenanceTiers({
         id: 'gtg_1',
         code: 'GTG 1',
@@ -53,6 +53,10 @@ describe('scheduleEngine', () => {
         [6000, 'Entretien 6 000 h (Intermédiaire)', 'INTERMEDIATE'],
         [9000, 'Entretien 9 000 h (Mineur)', 'MINOR'],
         [12000, 'Révision 12 000 h (Majeur)', 'MAJOR'],
+        [15000, 'Entretien 3 000 h (Mineur)', 'MINOR'],
+        [18000, 'Entretien 6 000 h (Intermédiaire)', 'INTERMEDIATE'],
+        [21000, 'Entretien 9 000 h (Mineur)', 'MINOR'],
+        [24000, 'Overhaul 24 000 h (Majeur)', 'MAJOR'],
       ]);
     });
 
@@ -278,6 +282,10 @@ describe('scheduleEngine', () => {
         6000,
         9000,
         12000,
+        15000,
+        18000,
+        21000,
+        24000,
       ]);
       expect(getEffectiveMaintenanceTiers(turbo1).map((t) => t.intervalHours)).toEqual([
         12000,

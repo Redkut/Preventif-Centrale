@@ -241,7 +241,60 @@ export function isHfoSeparator(
 export function getDefaultMaintenanceTiers(
   eq: Pick<Equipment, 'id' | 'code' | 'category'> & { name?: string }
 ): MaintenanceTierConfig[] {
-  if (eq.category === 'GTG' || isHfoSeparator(eq)) {
+  if (eq.category === 'GTG') {
+    return [
+      {
+        id: 't_3000',
+        intervalHours: 3000,
+        gammeLabel: 'Entretien 3 000 h (Mineur)',
+        tierType: 'MINOR',
+      },
+      {
+        id: 't_6000',
+        intervalHours: 6000,
+        gammeLabel: 'Entretien 6 000 h (Intermédiaire)',
+        tierType: 'INTERMEDIATE',
+      },
+      {
+        id: 't_9000',
+        intervalHours: 9000,
+        gammeLabel: 'Entretien 9 000 h (Mineur)',
+        tierType: 'MINOR',
+      },
+      {
+        id: 't_12000',
+        intervalHours: 12000,
+        gammeLabel: 'Révision 12 000 h (Majeur)',
+        tierType: 'MAJOR',
+      },
+      {
+        id: 't_15000',
+        intervalHours: 15000,
+        gammeLabel: 'Entretien 3 000 h (Mineur)',
+        tierType: 'MINOR',
+      },
+      {
+        id: 't_18000',
+        intervalHours: 18000,
+        gammeLabel: 'Entretien 6 000 h (Intermédiaire)',
+        tierType: 'INTERMEDIATE',
+      },
+      {
+        id: 't_21000',
+        intervalHours: 21000,
+        gammeLabel: 'Entretien 9 000 h (Mineur)',
+        tierType: 'MINOR',
+      },
+      {
+        id: 't_24000',
+        intervalHours: 24000,
+        gammeLabel: 'Overhaul 24 000 h (Majeur)',
+        tierType: 'MAJOR',
+      },
+    ];
+  }
+
+  if (isHfoSeparator(eq)) {
     return [
       {
         id: 't_3000',

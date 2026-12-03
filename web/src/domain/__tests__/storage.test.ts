@@ -135,6 +135,10 @@ describe('storage & seedData', () => {
         6000,
         9000,
         12000,
+        15000,
+        18000,
+        21000,
+        24000,
       ]);
 
       const hfo2 = res.data.equipments.find((e) => e.id === 'hfo_2')!;

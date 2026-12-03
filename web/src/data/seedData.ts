@@ -38,7 +38,7 @@ export function createSeedData(): NocibeStoreData {
       includeInPlanning: true,
       minorIntervalHours: 3000,
       intermediateIntervalHours: 6000,
-      majorIntervalHours: 12000,
+      majorIntervalHours: 24000,
     },
     {
       id: 'gtg_2',
@@ -64,7 +64,7 @@ export function createSeedData(): NocibeStoreData {
       includeInPlanning: true,
       minorIntervalHours: 3000,
       intermediateIntervalHours: 6000,
-      majorIntervalHours: 12000,
+      majorIntervalHours: 24000,
     },
     {
       id: 'gtg_3',
@@ -90,7 +90,7 @@ export function createSeedData(): NocibeStoreData {
       includeInPlanning: true,
       minorIntervalHours: 3000,
       intermediateIntervalHours: 6000,
-      majorIntervalHours: 12000,
+      majorIntervalHours: 24000,
     },
     {
       id: 'gtg_4',
@@ -116,7 +116,7 @@ export function createSeedData(): NocibeStoreData {
       includeInPlanning: true,
       minorIntervalHours: 3000,
       intermediateIntervalHours: 6000,
-      majorIntervalHours: 12000,
+      majorIntervalHours: 24000,
     },
 
     // 2. Groupes Centrale SDMO (GE SDMO 1 à 8)

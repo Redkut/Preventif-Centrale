@@ -50,20 +50,20 @@ describe('seuil d’alerte overhaul', () => {
 });
 
 describe('computeOverhaulMilestone', () => {
-  it('GTG 1 : overhaul à 88 500 h, reste 11 808 h, vert', () => {
+  it('GTG 1 : overhaul à 100 500 h (cycle 24 000 h), reste 23 808 h, vert', () => {
     const oh = computeOverhaulMilestone(makeEq(), '26/11/2026')!;
-    expect(oh.targetCounterHours).toBe(88500);
-    expect(oh.remainingHours).toBe(11808);
-    expect(oh.progressRatio).toBeCloseTo(192 / 12000, 5);
+    expect(oh.targetCounterHours).toBe(100500);
+    expect(oh.remainingHours).toBe(23808);
+    expect(oh.progressRatio).toBeCloseTo(192 / 24000, 5);
     expect(oh.level).toBe('OK');
     expect(oh.sameAsNextMaintenance).toBe(false);
     expect(oh.estimatedDate).not.toBe('—');
   });
 
   it('passe en alerte à 700 h de l’échéance, en rouge une fois dépassé', () => {
-    expect(computeOverhaulMilestone(makeEq({ currentHours: 87800 }), '26/11/2026')!.level).toBe('ALERT');
-    expect(computeOverhaulMilestone(makeEq({ currentHours: 87700 }), '26/11/2026')!.level).toBe('OK');
-    const late = computeOverhaulMilestone(makeEq({ currentHours: 88600 }), '26/11/2026')!;
+    expect(computeOverhaulMilestone(makeEq({ currentHours: 99800 }), '26/11/2026')!.level).toBe('ALERT');
+    expect(computeOverhaulMilestone(makeEq({ currentHours: 99700 }), '26/11/2026')!.level).toBe('OK');
+    const late = computeOverhaulMilestone(makeEq({ currentHours: 100600 }), '26/11/2026')!;
     expect(late.level).toBe('OVERDUE');
     expect(late.remainingHours).toBe(-100);
     expect(late.progressRatio).toBe(1);
@@ -91,9 +91,9 @@ describe('computeOverhaulMilestone', () => {
   });
 
   it('une seule barre quand le prochain entretien est l’overhaul', () => {
-    const eq = makeEq({ currentHours: 76500 + 10500, lastMaintenanceCounterHours: 76500 + 9000 });
+    const eq = makeEq({ currentHours: 76500 + 22500, lastMaintenanceCounterHours: 76500 + 21000 });
     const next = computeEquipmentMilestone(eq, '26/11/2026');
-    expect(next.tierIntervalHours).toBe(12000);
+    expect(next.tierIntervalHours).toBe(24000);
     expect(computeOverhaulMilestone(eq, '26/11/2026', next)!.sameAsNextMaintenance).toBe(true);
   });
 

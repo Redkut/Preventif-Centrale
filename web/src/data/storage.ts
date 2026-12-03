@@ -117,6 +117,17 @@ function isLegacyTurboTiers(tiers: MaintenanceTierConfig[]): boolean {
   );
 }
 
+function isLegacyGtgTiers(tiers: MaintenanceTierConfig[]): boolean {
+  if (tiers.length !== 4) return false;
+  const intervals = tiers.map((t) => t.intervalHours).sort((a, b) => a - b);
+  return (
+    intervals[0] === 3000 &&
+    intervals[1] === 6000 &&
+    intervals[2] === 9000 &&
+    intervals[3] === 12000
+  );
+}
+
 function normalizeEquipment(eq: Equipment): Equipment {
   let tiers: MaintenanceTierConfig[];
 
@@ -135,6 +146,18 @@ function normalizeEquipment(eq: Equipment): Equipment {
       : [];
 
     if (validExisting.length === 0 || isLegacyTurboTiers(validExisting)) {
+      tiers = getDefaultMaintenanceTiers(eq);
+    } else {
+      tiers = validExisting
+        .map((t) => ({ ...t }))
+        .sort((a, b) => a.intervalHours - b.intervalHours);
+    }
+  } else if (eq.category === 'GTG') {
+    const validExisting = Array.isArray(eq.maintenanceTiers)
+      ? eq.maintenanceTiers.filter(isValidTier)
+      : [];
+
+    if (validExisting.length === 0 || isLegacyGtgTiers(validExisting)) {
       tiers = getDefaultMaintenanceTiers(eq);
     } else {
       tiers = validExisting
