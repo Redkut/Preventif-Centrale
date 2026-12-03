@@ -215,11 +215,11 @@ export const PlanningPage: React.FC<Props> = ({
                         return (
                           <td
                             key={m}
-                            className={`gantt-cell cell-${cell?.cellType ?? 'MINOR'}`}
+                            className={`gantt-cell cell-${cell?.cellType ?? 'CLEAR'}`}
                             title={
                               cell?.tooltipText ||
                               cell?.note ||
-                              GANTT_CELL_LABELS[cell?.cellType ?? 'MINOR']
+                              GANTT_CELL_LABELS[cell?.cellType ?? 'CLEAR']
                             }
                             onClick={() =>
                               cell && openEditor(row.rowKey, row.displayName, cell)

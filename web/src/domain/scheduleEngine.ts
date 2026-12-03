@@ -949,7 +949,7 @@ export function buildPlanningMatrix(
           month: m,
           label: '—',
           subLabel: undefined,
-          cellType: 'MINOR',
+          cellType: 'CLEAR',
           isManualOverride: false,
           isOverride: false,
           note: '',
