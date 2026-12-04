@@ -58,6 +58,7 @@ export function App() {
     done: number;
     total: number;
   } | null>(null);
+  const [spareSyncError, setSpareSyncError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('dashboard');
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('disabled');
   const skipNextRemotePush = useRef(false);
@@ -217,6 +218,26 @@ export function App() {
     setData((prev) => ({ ...prev, profile }));
   };
 
+  const syncSparePartsToCloud = (
+    itemsToSync: SparePart[],
+    metaToSync: SparePartsMeta
+  ) => {
+    setSpareSyncError(null);
+    setSpareSyncProgress({ done: 0, total: 1 });
+    void pushSparePartsChunked(itemsToSync, metaToSync, (done, total) => {
+      setSpareSyncProgress({ done, total });
+    })
+      .catch((err) => {
+        console.error('[sync] échec envoi lots spareParts', err);
+        setSpareSyncError(
+          `Échec de synchronisation Cloud : ${(err as Error)?.message || 'erreur Firestore'}`
+        );
+      })
+      .finally(() => {
+        setSpareSyncProgress(null);
+      });
+  };
+
   const handleUpdateSpareParts = (
     nextItems: SparePart[],
     sparePartsMeta: SparePartsMeta
@@ -224,16 +245,7 @@ export function App() {
     setSpareParts(nextItems);
     setData((prev) => ({ ...prev, sparePartsMeta }));
     void saveSparePartsToIdb(nextItems);
-    setSpareSyncProgress({ done: 0, total: 1 });
-    void pushSparePartsChunked(nextItems, sparePartsMeta, (done, total) => {
-      setSpareSyncProgress({ done, total });
-    })
-      .catch((err) => {
-        console.error('[sync] échec envoi lots spareParts', err);
-      })
-      .finally(() => {
-        setSpareSyncProgress(null);
-      });
+    syncSparePartsToCloud(nextItems, sparePartsMeta);
   };
 
   const handleUpdateSparePartsMeta = (sparePartsMeta: SparePartsMeta) => {
@@ -419,6 +431,8 @@ export function App() {
             spareParts={spareParts}
             meta={sparePartsMeta}
             syncProgress={spareSyncProgress}
+            syncError={spareSyncError}
+            onSyncToCloud={() => syncSparePartsToCloud(spareParts, sparePartsMeta)}
             onUpdateSpareParts={handleUpdateSpareParts}
             onUpdateMeta={handleUpdateSparePartsMeta}
           />

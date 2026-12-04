@@ -5,6 +5,7 @@ import {
   Bell,
   BellOff,
   CheckCircle2,
+  CloudUpload,
   Download,
   Package,
   RotateCcw,
@@ -31,6 +32,8 @@ interface Props {
   spareParts: SparePart[];
   meta?: SparePartsMeta;
   syncProgress?: { done: number; total: number } | null;
+  syncError?: string | null;
+  onSyncToCloud?: () => void;
   onUpdateSpareParts: (items: SparePart[], nextMeta: SparePartsMeta) => void;
   onUpdateMeta: (nextMeta: SparePartsMeta) => void;
 }
@@ -43,6 +46,8 @@ export function SparePartsPage({
   spareParts,
   meta = DEFAULT_SPARE_PARTS_META,
   syncProgress = null,
+  syncError = null,
+  onSyncToCloud,
   onUpdateSpareParts,
   onUpdateMeta,
 }: Props) {
@@ -283,6 +288,17 @@ export function SparePartsPage({
             </button>
           )}
 
+          {spareParts.length > 0 && onSyncToCloud && (
+            <button
+              className="btn btn-ghost"
+              onClick={onSyncToCloud}
+              disabled={Boolean(syncProgress)}
+              title="Pousser le catalogue local vers le Cloud pour les autres navigateurs"
+            >
+              <CloudUpload size={16} /> Synchro Cloud
+            </button>
+          )}
+
           <button
             className="btn btn-primary"
             onClick={() => fileInputRef.current?.click()}
@@ -316,6 +332,20 @@ export function SparePartsPage({
           <button className="btn btn-ghost" onClick={() => setImportError(null)}>
             Fermer
           </button>
+        </div>
+      )}
+
+      {syncError && (
+        <div
+          className="card"
+          style={{
+            borderColor: '#ef4444',
+            background: 'rgba(239, 68, 68, 0.08)',
+            color: '#dc2626',
+            fontSize: 13,
+          }}
+        >
+          ⚠️ {syncError}
         </div>
       )}
 
