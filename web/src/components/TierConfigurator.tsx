@@ -190,72 +190,94 @@ export const TierConfigurator: React.FC<TierConfiguratorProps> = ({
             !Number.isFinite(tier.intervalHours) || tier.intervalHours <= 0;
           const invalidLabel = tier.gammeLabel.trim().length === 0;
           return (
-            <div className="tier-row" key={tier.id || `tier_${idx}`}>
-              <div className="tier-field">
-                <label>Seuil (h)</label>
-                <input
-                  type="number"
-                  min={1}
-                  step={100}
-                  aria-label={`Seuil horaire palier ${idx + 1}`}
-                  className={invalidHours ? 'input-invalid' : ''}
-                  value={Number.isFinite(tier.intervalHours) ? tier.intervalHours : ''}
-                  onChange={(e) => {
-                    const parsed = parseFloat(e.target.value);
-                    handleFieldChange(tier.id, {
-                      intervalHours: Number.isNaN(parsed) ? 0 : parsed,
-                    });
-                  }}
-                  onBlur={() => commitRows(rows, true)}
-                />
-              </div>
-              <div className="tier-field tier-field-gamme">
-                <label>Gamme constructeur / libellé</label>
-                <input
-                  type="text"
-                  aria-label={`Gamme palier ${idx + 1}`}
-                  className={invalidLabel ? 'input-invalid' : ''}
-                  value={tier.gammeLabel}
-                  onChange={(e) =>
-                    handleFieldChange(tier.id, { gammeLabel: e.target.value })
+            <div
+              className="tier-row"
+              key={tier.id || `tier_${idx}`}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                padding: '10px 0',
+                borderBottom: '1px solid var(--border, rgba(128,128,128,0.25))',
+              }}
+            >
+              <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+                <div className="tier-field tier-field-gamme" style={{ flex: 1, minWidth: 0 }}>
+                  <label>Gamme constructeur / libellé</label>
+                  <input
+                    type="text"
+                    aria-label={`Gamme palier ${idx + 1}`}
+                    className={invalidLabel ? 'input-invalid' : ''}
+                    value={tier.gammeLabel}
+                    onChange={(e) =>
+                      handleFieldChange(tier.id, { gammeLabel: e.target.value })
+                    }
+                    placeholder="Ex: Entretien 3 000 h (Mineur)"
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm tier-delete-btn"
+                  disabled={rows.length <= 1}
+                  onClick={() => handleRemoveTier(tier.id)}
+                  title={
+                    rows.length <= 1
+                      ? 'Au moins un palier requis'
+                      : 'Supprimer ce palier'
                   }
-                  placeholder="Ex: Entretien 3 000 h (Mineur)"
-                />
-              </div>
-              <div className="tier-field">
-                <label>Type</label>
-                <select
-                  aria-label={`Type palier ${idx + 1}`}
-                  value={tier.tierType}
-                  onChange={(e) =>
-                    handleFieldChange(tier.id, {
-                      tierType: e.target.value as MaintenanceTierType,
-                    })
-                  }
+                  aria-label={`Supprimer palier ${idx + 1}`}
                 >
-                  {(Object.keys(TIER_TYPE_LABELS) as MaintenanceTierType[]).map(
-                    (typeKey) => (
-                      <option key={typeKey} value={typeKey}>
-                        {TIER_TYPE_LABELS[typeKey]}
-                      </option>
-                    )
-                  )}
-                </select>
+                  <Trash2 size={14} />
+                </button>
               </div>
-              <button
-                type="button"
-                className="btn btn-danger btn-sm tier-delete-btn"
-                disabled={rows.length <= 1}
-                onClick={() => handleRemoveTier(tier.id)}
-                title={
-                  rows.length <= 1
-                    ? 'Au moins un palier requis'
-                    : 'Supprimer ce palier'
-                }
-                aria-label={`Supprimer palier ${idx + 1}`}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 8,
+                }}
               >
-                <Trash2 size={14} />
-              </button>
+                <div className="tier-field" style={{ minWidth: 0 }}>
+                  <label>Seuil (h)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    step={100}
+                    style={{ width: '100%', boxSizing: 'border-box' }}
+                    aria-label={`Seuil horaire palier ${idx + 1}`}
+                    className={invalidHours ? 'input-invalid' : ''}
+                    value={Number.isFinite(tier.intervalHours) ? tier.intervalHours : ''}
+                    onChange={(e) => {
+                      const parsed = parseFloat(e.target.value);
+                      handleFieldChange(tier.id, {
+                        intervalHours: Number.isNaN(parsed) ? 0 : parsed,
+                      });
+                    }}
+                    onBlur={() => commitRows(rows, true)}
+                  />
+                </div>
+                <div className="tier-field" style={{ minWidth: 0 }}>
+                  <label>Type</label>
+                  <select
+                    style={{ width: '100%', boxSizing: 'border-box' }}
+                    aria-label={`Type palier ${idx + 1}`}
+                    value={tier.tierType}
+                    onChange={(e) =>
+                      handleFieldChange(tier.id, {
+                        tierType: e.target.value as MaintenanceTierType,
+                      })
+                    }
+                  >
+                    {(Object.keys(TIER_TYPE_LABELS) as MaintenanceTierType[]).map(
+                      (typeKey) => (
+                        <option key={typeKey} value={typeKey}>
+                          {TIER_TYPE_LABELS[typeKey]}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+              </div>
             </div>
           );
         })}
