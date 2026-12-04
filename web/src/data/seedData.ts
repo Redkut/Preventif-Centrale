@@ -1,5 +1,6 @@
 import { getDefaultTurboUnits } from '../domain/turboManager';
 import { getDefaultMaintenanceTiers } from '../domain/scheduleEngine';
+import { DEFAULT_SPARE_PARTS_META } from '../domain/spareParts';
 import { Equipment, HourReadingItem, NocibeStoreData } from '../types/nocibe';
 
 export const DEFAULT_READING_DATE = '26/11/2026';
@@ -1065,5 +1066,7 @@ export function createSeedData(): NocibeStoreData {
         observedDate: DEFAULT_READING_DATE,
       },
     ],
+    spareParts: [],
+    sparePartsMeta: { ...DEFAULT_SPARE_PARTS_META },
   };
 }

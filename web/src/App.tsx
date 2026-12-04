@@ -5,6 +5,7 @@ import {
   FileText,
   LayoutDashboard,
   Moon,
+  Package,
   Sun,
   Wrench,
 } from 'lucide-react';
@@ -20,11 +21,17 @@ import {
   SyncStatus,
 } from './data/firebaseSync';
 import { removeOverride, saveOverride } from './domain/completion';
+import {
+  DEFAULT_SPARE_PARTS_META,
+  getCurrentMonthKey,
+  isMonthlyUpdateDue,
+} from './domain/spareParts';
 import { DashboardPage } from './pages/DashboardPage';
 import { EquipmentOrdersPage } from './pages/EquipmentOrdersPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { PdfReportPage } from './pages/PdfReportPage';
 import { PlanningPage } from './pages/PlanningPage';
+import { SparePartsPage } from './pages/SparePartsPage';
 import {
   DefectRecord,
   Equipment,
@@ -32,9 +39,11 @@ import {
   NocibeStoreData,
   PlantProfile,
   PurchaseOrder,
+  SparePart,
+  SparePartsMeta,
 } from './types/nocibe';
 
-type Tab = 'dashboard' | 'planning' | 'equipment' | 'history' | 'pdf';
+type Tab = 'dashboard' | 'planning' | 'equipment' | 'spareParts' | 'history' | 'pdf';
 
 export function App() {
   const [data, setData] = useState<NocibeStoreData>(() => loadStoreData());
@@ -179,6 +188,42 @@ export function App() {
     setData((prev) => ({ ...prev, profile }));
   };
 
+  const handleUpdateSpareParts = (
+    spareParts: SparePart[],
+    sparePartsMeta: SparePartsMeta
+  ) => {
+    setData((prev) => ({ ...prev, spareParts, sparePartsMeta }));
+  };
+
+  const handleUpdateSparePartsMeta = (sparePartsMeta: SparePartsMeta) => {
+    setData((prev) => ({ ...prev, sparePartsMeta }));
+  };
+
+  const sparePartsMeta = data.sparePartsMeta ?? DEFAULT_SPARE_PARTS_META;
+  const sparePartsUpdateDue = isMonthlyUpdateDue(sparePartsMeta);
+
+  useEffect(() => {
+    if (
+      !sparePartsUpdateDue ||
+      !sparePartsMeta.browserNotificationsEnabled ||
+      typeof Notification === 'undefined' ||
+      Notification.permission !== 'granted'
+    ) {
+      return;
+    }
+    const monthKey = getCurrentMonthKey();
+    const storageNotifKey = 'nocibe_spare_parts_notif_month';
+    try {
+      if (localStorage.getItem(storageNotifKey) === monthKey) return;
+      new Notification('NOCIBE Planning — Pièces de rechange', {
+        body: `Rappel début de mois (${monthKey}) : pensez à mettre à jour le catalogue JSON des pièces de rechange.`,
+      });
+      localStorage.setItem(storageNotifKey, monthKey);
+    } catch {
+      // Ignore notification/storage errors
+    }
+  }, [sparePartsUpdateDue, sparePartsMeta.browserNotificationsEnabled]);
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -204,6 +249,29 @@ export function App() {
           onClick={() => setTab('equipment')}
         >
           <Wrench size={18} /> Équipements & DA
+        </button>
+        <button
+          className={`nav-btn ${tab === 'spareParts' ? 'active' : ''}`}
+          onClick={() => setTab('spareParts')}
+          style={{ justifyContent: 'space-between' }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+            <Package size={18} /> Pièces de rechange
+          </span>
+          {sparePartsUpdateDue && (
+            <span
+              style={{
+                background: '#f59e0b',
+                color: '#0f172a',
+                fontSize: 10,
+                fontWeight: 800,
+                padding: '2px 6px',
+                borderRadius: 999,
+              }}
+            >
+              MAJ
+            </span>
+          )}
         </button>
         <button
           className={`nav-btn ${tab === 'history' ? 'active' : ''}`}
@@ -241,6 +309,45 @@ export function App() {
       </aside>
 
       <main className="main-content">
+        {sparePartsUpdateDue && tab !== 'spareParts' && (
+          <div
+            className="card"
+            style={{
+              marginBottom: 14,
+              borderColor: '#f59e0b',
+              background: 'rgba(245, 158, 11, 0.12)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <strong>🔔 Rappel mensuel ({getCurrentMonthKey()}) — Pièces de rechange</strong>
+              <div style={{ fontSize: 12.5, opacity: 0.85 }}>
+                La mise à jour JSON des pièces de rechange n&apos;a pas encore été effectuée ce mois-ci.
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn btn-primary" onClick={() => setTab('spareParts')}>
+                Mettre à jour (Importer JSON)
+              </button>
+              <button
+                className="btn btn-ghost"
+                onClick={() =>
+                  handleUpdateSparePartsMeta({
+                    ...sparePartsMeta,
+                    lastUpdatedAt: new Date().toISOString(),
+                    lastUpdatedMonth: getCurrentMonthKey(),
+                  })
+                }
+              >
+                Marquer vérifié ce mois
+              </button>
+            </div>
+          </div>
+        )}
         {tab === 'dashboard' && (
           <DashboardPage
             data={data}
@@ -264,6 +371,14 @@ export function App() {
             onSaveDefect={handleSaveDefect}
             onDeleteDefect={handleDeleteDefect}
             onSaveTurboUnits={(turboUnits) => setData((prev) => ({ ...prev, turboUnits }))}
+          />
+        )}
+        {tab === 'spareParts' && (
+          <SparePartsPage
+            spareParts={data.spareParts ?? []}
+            meta={sparePartsMeta}
+            onUpdateSpareParts={handleUpdateSpareParts}
+            onUpdateMeta={handleUpdateSparePartsMeta}
           />
         )}
         {tab === 'history' && (

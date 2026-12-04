@@ -3,6 +3,7 @@ import {
   getDefaultMaintenanceTiers,
 } from '../domain/scheduleEngine';
 import { getDefaultTurboUnits } from '../domain/turboManager';
+import { DEFAULT_SPARE_PARTS_META } from '../domain/spareParts';
 import {
   DefectStatus,
   Equipment,
@@ -293,6 +294,39 @@ export function normalizeStoreData(raw: NocibeStoreData): NocibeStoreData {
     turboUnits: raw.turboUnits?.length
       ? raw.turboUnits.map((t) => ({ ...t }))
       : getDefaultTurboUnits(equipments),
+    spareParts: Array.isArray(raw.spareParts)
+      ? raw.spareParts
+          .filter((sp) => sp && typeof sp.code_article === 'string' && sp.code_article.trim().length > 0)
+          .map((sp) => ({
+            code_article: String(sp.code_article).trim(),
+            famille: typeof sp.famille === 'string' ? sp.famille : '',
+            entite: typeof sp.entite === 'string' ? sp.entite : '',
+            unite_stockage: typeof sp.unite_stockage === 'string' ? sp.unite_stockage : '',
+            qte_dispo: Number.isFinite(Number(sp.qte_dispo)) ? Number(sp.qte_dispo) : 0,
+            qte_reservee: Number.isFinite(Number(sp.qte_reservee)) ? Number(sp.qte_reservee) : 0,
+            qte_totale: Number.isFinite(Number(sp.qte_totale)) ? Number(sp.qte_totale) : 0,
+            en_da: Number.isFinite(Number(sp.en_da)) ? Number(sp.en_da) : 0,
+            en_commande: Number.isFinite(Number(sp.en_commande)) ? Number(sp.en_commande) : 0,
+            description: typeof sp.description === 'string' ? sp.description : '',
+          }))
+      : [],
+    sparePartsMeta: raw.sparePartsMeta
+      ? {
+          lastUpdatedAt:
+            typeof raw.sparePartsMeta.lastUpdatedAt === 'string'
+              ? raw.sparePartsMeta.lastUpdatedAt
+              : null,
+          lastUpdatedMonth:
+            typeof raw.sparePartsMeta.lastUpdatedMonth === 'string'
+              ? raw.sparePartsMeta.lastUpdatedMonth
+              : null,
+          lastImportFileName:
+            typeof raw.sparePartsMeta.lastImportFileName === 'string'
+              ? raw.sparePartsMeta.lastImportFileName
+              : undefined,
+          browserNotificationsEnabled: Boolean(raw.sparePartsMeta.browserNotificationsEnabled),
+        }
+      : { ...DEFAULT_SPARE_PARTS_META },
   };
 }
 

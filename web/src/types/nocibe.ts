@@ -207,6 +207,26 @@ export interface TurboUnit {
   status: TurboStatus;
 }
 
+export interface SparePart {
+  code_article: string;
+  famille: string;
+  entite: string;
+  unite_stockage: string;
+  qte_dispo: number;
+  qte_reservee: number;
+  qte_totale: number;
+  en_da: number;
+  en_commande: number;
+  description: string;
+}
+
+export interface SparePartsMeta {
+  lastUpdatedAt: string | null;
+  lastUpdatedMonth: string | null;
+  lastImportFileName?: string;
+  browserNotificationsEnabled: boolean;
+}
+
 export interface NocibeStoreData {
   profile: PlantProfile;
   equipments: Equipment[];
@@ -215,4 +235,6 @@ export interface NocibeStoreData {
   purchaseOrders: PurchaseOrder[];
   defects: DefectRecord[];
   turboUnits?: TurboUnit[];
+  spareParts?: SparePart[];
+  sparePartsMeta?: SparePartsMeta;
 }

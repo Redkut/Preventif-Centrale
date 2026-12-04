@@ -1,0 +1,770 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowDownUp,
+  Bell,
+  BellOff,
+  CheckCircle2,
+  Download,
+  Package,
+  RotateCcw,
+  Search,
+  Upload,
+} from 'lucide-react';
+import {
+  computeImportPreview,
+  DEFAULT_SPARE_PARTS_META,
+  EMPTY_SPARE_PART_FILTERS,
+  estimateSparePartsByteSize,
+  filterSpareParts,
+  getCurrentMonthKey,
+  isMonthlyUpdateDue,
+  mergeSpareParts,
+  parseSparePartsJson,
+  replaceSpareParts,
+  serializeSparePartsJson,
+  SparePartColumnFilters,
+} from '../domain/spareParts';
+import { SparePart, SparePartsMeta } from '../types/nocibe';
+
+interface Props {
+  spareParts: SparePart[];
+  meta?: SparePartsMeta;
+  onUpdateSpareParts: (items: SparePart[], nextMeta: SparePartsMeta) => void;
+  onUpdateMeta: (nextMeta: SparePartsMeta) => void;
+}
+
+type SortKey = keyof SparePart;
+
+const PAGE_SIZE = 100;
+const FIRESTORE_WARN_BYTES = 750 * 1024;
+
+export function SparePartsPage({
+  spareParts,
+  meta = DEFAULT_SPARE_PARTS_META,
+  onUpdateSpareParts,
+  onUpdateMeta,
+}: Props) {
+  const [globalQuery, setGlobalQuery] = useState('');
+  const [filters, setFilters] = useState<SparePartColumnFilters>(EMPTY_SPARE_PART_FILTERS);
+  const [sortKey, setSortKey] = useState<SortKey>('code_article');
+  const [sortAsc, setSortAsc] = useState(true);
+  const [page, setPage] = useState(1);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [pendingImport, setPendingImport] = useState<{
+    fileName: string;
+    items: SparePart[];
+    errors: string[];
+    duplicateCodes: string[];
+  } | null>(null);
+  const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const updateDue = useMemo(() => isMonthlyUpdateDue(meta), [meta]);
+
+  const distinctOptions = useMemo(() => {
+    const familles = Array.from(new Set(spareParts.map((s) => s.famille).filter(Boolean))).sort();
+    const entites = Array.from(new Set(spareParts.map((s) => s.entite).filter(Boolean))).sort();
+    const unites = Array.from(
+      new Set(spareParts.map((s) => s.unite_stockage).filter(Boolean))
+    ).sort();
+    return { familles, entites, unites };
+  }, [spareParts]);
+
+  const filteredItems = useMemo(
+    () => filterSpareParts(spareParts, globalQuery, filters),
+    [spareParts, globalQuery, filters]
+  );
+
+  const sortedItems = useMemo(() => {
+    const copy = [...filteredItems];
+    copy.sort((a, b) => {
+      const av = a[sortKey];
+      const bv = b[sortKey];
+      const cmp =
+        typeof av === 'number' && typeof bv === 'number'
+          ? av - bv
+          : String(av).localeCompare(String(bv), 'fr', { numeric: true });
+      return sortAsc ? cmp : -cmp;
+    });
+    return copy;
+  }, [filteredItems, sortKey, sortAsc]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedItems.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedItems = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return sortedItems.slice(start, start + PAGE_SIZE);
+  }, [sortedItems, currentPage]);
+
+  const kpis = useMemo(() => {
+    const total = spareParts.length;
+    const ruptures = spareParts.filter((s) => s.qte_dispo <= 0).length;
+    const enDa = spareParts.filter((s) => s.en_da > 0).length;
+    const enCommande = spareParts.filter((s) => s.en_commande > 0).length;
+    return { total, ruptures, enDa, enCommande };
+  }, [spareParts]);
+
+  const hasActiveFilters =
+    globalQuery.trim().length > 0 ||
+    Object.values(filters).some((v) => v.trim().length > 0);
+
+  const handleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortAsc((prev) => !prev);
+    } else {
+      setSortKey(key);
+      setSortAsc(true);
+    }
+  };
+
+  const updateFilter = (key: keyof SparePartColumnFilters, value: string) => {
+    setFilters((prev) => ({ ...prev, [key]: value }));
+    setPage(1);
+  };
+
+  const resetAllFilters = () => {
+    setGlobalQuery('');
+    setFilters(EMPTY_SPARE_PART_FILTERS);
+    setPage(1);
+  };
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setImportError(null);
+    try {
+      const text = await file.text();
+      const parsed = parseSparePartsJson(text);
+      if (parsed.items.length === 0 && parsed.errors.length > 0) {
+        setImportError(parsed.errors[0]);
+        return;
+      }
+      setPendingImport({
+        fileName: file.name,
+        items: parsed.items,
+        errors: parsed.errors,
+        duplicateCodes: parsed.duplicateCodes,
+      });
+      setImportMode('merge');
+    } catch (err) {
+      setImportError(`Impossible de lire le fichier : ${(err as Error).message}`);
+    }
+  };
+
+  const confirmImport = () => {
+    if (!pendingImport) return;
+    const nextItems =
+      importMode === 'replace'
+        ? replaceSpareParts(pendingImport.items)
+        : mergeSpareParts(spareParts, pendingImport.items);
+
+    const now = new Date();
+    onUpdateSpareParts(nextItems, {
+      ...meta,
+      lastUpdatedAt: now.toISOString(),
+      lastUpdatedMonth: getCurrentMonthKey(now),
+      lastImportFileName: pendingImport.fileName,
+    });
+    setPendingImport(null);
+    setPage(1);
+  };
+
+  const handleExportJson = (onlyFiltered: boolean) => {
+    const target = onlyFiltered ? sortedItems : spareParts;
+    const json = serializeSparePartsJson(target);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const suffix = onlyFiltered ? '_filtre' : '';
+    a.download = `pieces_rechange${suffix}_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleToggleBrowserNotifications = async () => {
+    if (!meta.browserNotificationsEnabled) {
+      if (typeof Notification === 'undefined') {
+        setImportError('Les notifications navigateur ne sont pas supportées sur cet appareil.');
+        return;
+      }
+      const permission =
+        Notification.permission === 'granted'
+          ? 'granted'
+          : await Notification.requestPermission();
+      if (permission !== 'granted') {
+        setImportError('Permission de notification refusée par le navigateur.');
+        return;
+      }
+      onUpdateMeta({ ...meta, browserNotificationsEnabled: true });
+    } else {
+      onUpdateMeta({ ...meta, browserNotificationsEnabled: false });
+    }
+  };
+
+  const handleMarkVerifiedThisMonth = () => {
+    const now = new Date();
+    onUpdateMeta({
+      ...meta,
+      lastUpdatedAt: now.toISOString(),
+      lastUpdatedMonth: getCurrentMonthKey(now),
+    });
+  };
+
+  const importPreview = useMemo(() => {
+    if (!pendingImport) return null;
+    return computeImportPreview(spareParts, pendingImport.items);
+  }, [pendingImport, spareParts]);
+
+  const sizeWarning = useMemo(() => {
+    const bytes = estimateSparePartsByteSize(spareParts);
+    return bytes > FIRESTORE_WARN_BYTES ? Math.round(bytes / 1024) : null;
+  }, [spareParts]);
+
+  const lastUpdateFormatted = meta.lastUpdatedAt
+    ? new Date(meta.lastUpdatedAt).toLocaleString('fr-FR', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      })
+    : 'Jamais';
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* En-tête */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          flexWrap: 'wrap',
+        }}
+      >
+        <div>
+          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Package size={22} /> Pièces de rechange
+          </h2>
+          <div style={{ fontSize: 12.5, opacity: 0.75, marginTop: 4 }}>
+            Dernière mise à jour : <strong>{lastUpdateFormatted}</strong>
+            {meta.lastImportFileName ? ` • Fichier : ${meta.lastImportFileName}` : ''}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            className="btn btn-ghost"
+            onClick={handleToggleBrowserNotifications}
+            title="Activer/désactiver le rappel mensuel via notification navigateur"
+          >
+            {meta.browserNotificationsEnabled ? <Bell size={16} /> : <BellOff size={16} />}
+            {meta.browserNotificationsEnabled ? 'Notifs : ON' : 'Notifs : OFF'}
+          </button>
+
+          <button
+            className="btn btn-ghost"
+            onClick={() => handleExportJson(false)}
+            disabled={spareParts.length === 0}
+          >
+            <Download size={16} /> Exporter JSON
+          </button>
+
+          {hasActiveFilters && sortedItems.length > 0 && (
+            <button className="btn btn-ghost" onClick={() => handleExportJson(true)}>
+              <Download size={16} /> Exporter filtré ({sortedItems.length})
+            </button>
+          )}
+
+          <button
+            className="btn btn-primary"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload size={16} /> Importer JSON
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            style={{ display: 'none' }}
+            onChange={handleFileSelected}
+          />
+        </div>
+      </div>
+
+      {importError && (
+        <div
+          className="card"
+          style={{
+            borderColor: '#ef4444',
+            background: 'rgba(239, 68, 68, 0.08)',
+            color: '#dc2626',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <span>⚠️ {importError}</span>
+          <button className="btn btn-ghost" onClick={() => setImportError(null)}>
+            Fermer
+          </button>
+        </div>
+      )}
+
+      {sizeWarning && (
+        <div
+          className="card"
+          style={{
+            borderColor: '#f59e0b',
+            background: 'rgba(245, 158, 11, 0.1)',
+            fontSize: 13,
+          }}
+        >
+          ⚠️ Catalogue volumineux ({sizeWarning} Ko). La limite Firestore par document est de 1 024 Ko.
+        </div>
+      )}
+
+      {updateDue && (
+        <div
+          className="card"
+          style={{
+            borderColor: '#f59e0b',
+            background: 'rgba(245, 158, 11, 0.12)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <AlertTriangle size={20} color="#d97706" />
+            <div>
+              <strong>Mise à jour mensuelle requise ({getCurrentMonthKey()})</strong>
+              <div style={{ fontSize: 12.5, opacity: 0.85 }}>
+                Importez le fichier JSON du mois ou confirmez que le stock est à jour.
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
+              <Upload size={15} /> Importer JSON
+            </button>
+            <button className="btn btn-ghost" onClick={handleMarkVerifiedThisMonth}>
+              <CheckCircle2 size={15} /> Marquer vérifié ce mois
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Cartes KPI */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+          gap: 12,
+        }}
+      >
+        <div className="card">
+          <div style={{ fontSize: 12, opacity: 0.7 }}>Total références</div>
+          <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{kpis.total}</div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: 12, opacity: 0.7 }}>Ruptures (Qté dispo = 0)</div>
+          <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: '#dc2626' }}>
+            {kpis.ruptures}
+          </div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: 12, opacity: 0.7 }}>Articles en DA</div>
+          <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: '#d97706' }}>
+            {kpis.enDa}
+          </div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: 12, opacity: 0.7 }}>En commande</div>
+          <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: '#2563eb' }}>
+            {kpis.enCommande}
+          </div>
+        </div>
+      </div>
+
+      {/* Barre de recherche globale */}
+      <div
+        className="card"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          flexWrap: 'wrap',
+        }}
+      >
+        <div
+          style={{
+            flex: 1,
+            minWidth: 240,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '6px 10px',
+            borderRadius: 8,
+            border: '1px solid var(--border-color, #cbd5e1)',
+          }}
+        >
+          <Search size={16} style={{ opacity: 0.6 }} />
+          <input
+            type="text"
+            value={globalQuery}
+            onChange={(e) => {
+              setGlobalQuery(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Recherche globale (code article, description, famille, entité...)"
+            style={{
+              border: 'none',
+              background: 'transparent',
+              outline: 'none',
+              width: '100%',
+              color: 'inherit',
+              fontSize: 13.5,
+            }}
+          />
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ fontSize: 12.5, opacity: 0.75, fontWeight: 600 }}>
+            {sortedItems.length} / {spareParts.length} articles
+          </span>
+          {hasActiveFilters && (
+            <button className="btn btn-ghost" onClick={resetAllFilters}>
+              <RotateCcw size={14} /> Réinitialiser filtres
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Tableau avec filtres intelligents par colonne */}
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+            <thead>
+              <tr>
+                {(
+                  [
+                    ['code_article', 'Code article', false],
+                    ['description', 'Description', false],
+                    ['famille', 'Famille', false],
+                    ['entite', 'Entité', false],
+                    ['unite_stockage', 'Unité', false],
+                    ['qte_dispo', 'Qté dispo', true],
+                    ['qte_reservee', 'Qté réservée', true],
+                    ['qte_totale', 'Qté totale', true],
+                    ['en_da', 'En DA', true],
+                    ['en_commande', 'En cmd', true],
+                  ] as [SortKey, string, boolean][]
+                ).map(([key, label, isNum]) => (
+                  <th
+                    key={key}
+                    onClick={() => handleSort(key)}
+                    style={{
+                      padding: '10px 10px',
+                      textAlign: isNum ? 'right' : 'left',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      userSelect: 'none',
+                      borderBottom: '1px solid var(--border-color, #e2e8f0)',
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      {label}
+                      <ArrowDownUp size={12} style={{ opacity: sortKey === key ? 1 : 0.35 }} />
+                    </span>
+                  </th>
+                ))}
+              </tr>
+              <tr>
+                <th style={{ padding: '6px 8px' }}>
+                  <input
+                    type="text"
+                    value={filters.code_article}
+                    onChange={(e) => updateFilter('code_article', e.target.value)}
+                    placeholder="Ex: 00001"
+                    style={filterInputStyle}
+                  />
+                </th>
+                <th style={{ padding: '6px 8px' }}>
+                  <input
+                    type="text"
+                    value={filters.description}
+                    onChange={(e) => updateFilter('description', e.target.value)}
+                    placeholder="Filtrer texte..."
+                    style={{ ...filterInputStyle, minWidth: 160 }}
+                  />
+                </th>
+                <th style={{ padding: '6px 8px' }}>
+                  <select
+                    value={filters.famille}
+                    onChange={(e) => updateFilter('famille', e.target.value)}
+                    style={filterInputStyle}
+                  >
+                    <option value="">Toutes ({distinctOptions.familles.length})</option>
+                    {distinctOptions.familles.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </select>
+                </th>
+                <th style={{ padding: '6px 8px' }}>
+                  <select
+                    value={filters.entite}
+                    onChange={(e) => updateFilter('entite', e.target.value)}
+                    style={filterInputStyle}
+                  >
+                    <option value="">Toutes ({distinctOptions.entites.length})</option>
+                    {distinctOptions.entites.map((ent) => (
+                      <option key={ent} value={ent}>
+                        {ent}
+                      </option>
+                    ))}
+                  </select>
+                </th>
+                <th style={{ padding: '6px 8px' }}>
+                  <select
+                    value={filters.unite_stockage}
+                    onChange={(e) => updateFilter('unite_stockage', e.target.value)}
+                    style={filterInputStyle}
+                  >
+                    <option value="">Toutes ({distinctOptions.unites.length})</option>
+                    {distinctOptions.unites.map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </select>
+                </th>
+                {(
+                  ['qte_dispo', 'qte_reservee', 'qte_totale', 'en_da', 'en_commande'] as const
+                ).map((numKey) => (
+                  <th key={numKey} style={{ padding: '6px 8px' }}>
+                    <input
+                      type="text"
+                      value={filters[numKey]}
+                      onChange={(e) => updateFilter(numKey, e.target.value)}
+                      placeholder=">0, =0, 5-50"
+                      title="Filtre numérique intelligent : =0, >0, >=10, <5, ou intervalle 10-50"
+                      style={{ ...filterInputStyle, textAlign: 'right', minWidth: 74 }}
+                    />
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {pagedItems.length === 0 ? (
+                <tr>
+                  <td colSpan={10} style={{ textAlign: 'center', padding: 32, opacity: 0.7 }}>
+                    {spareParts.length === 0
+                      ? 'Aucune pièce de rechange enregistrée. Cliquez sur « Importer JSON » pour charger votre fichier.'
+                      : 'Aucun article ne correspond aux filtres actifs.'}
+                  </td>
+                </tr>
+              ) : (
+                pagedItems.map((item) => (
+                  <tr
+                    key={item.code_article}
+                    style={{ borderTop: '1px solid var(--border-color, #e2e8f0)' }}
+                  >
+                    <td style={{ padding: '8px 10px', fontWeight: 700 }}>{item.code_article}</td>
+                    <td style={{ padding: '8px 10px' }}>{item.description}</td>
+                    <td style={{ padding: '8px 10px' }}>{item.famille}</td>
+                    <td style={{ padding: '8px 10px' }}>{item.entite}</td>
+                    <td style={{ padding: '8px 10px' }}>{item.unite_stockage}</td>
+                    <td
+                      style={{
+                        padding: '8px 10px',
+                        textAlign: 'right',
+                        fontWeight: 700,
+                        color: item.qte_dispo <= 0 ? '#dc2626' : undefined,
+                      }}
+                    >
+                      {item.qte_dispo}
+                    </td>
+                    <td style={{ padding: '8px 10px', textAlign: 'right' }}>
+                      {item.qte_reservee}
+                    </td>
+                    <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>
+                      {item.qte_totale}
+                    </td>
+                    <td style={{ padding: '8px 10px', textAlign: 'right' }}>{item.en_da}</td>
+                    <td style={{ padding: '8px 10px', textAlign: 'right' }}>{item.en_commande}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {totalPages > 1 && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '10px 14px',
+              borderTop: '1px solid var(--border-color, #e2e8f0)',
+              fontSize: 12.5,
+            }}
+          >
+            <span>
+              Page {currentPage} / {totalPages}
+            </span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                className="btn btn-ghost"
+                disabled={currentPage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Précédent
+              </button>
+              <button
+                className="btn btn-ghost"
+                disabled={currentPage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Suivant
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Modale d'import JSON */}
+      {pendingImport && importPreview && (
+        <div className="modal-backdrop">
+          <div className="modal" style={{ maxWidth: 540 }}>
+            <h3 style={{ marginTop: 0 }}>Importer JSON — {pendingImport.fileName}</h3>
+            <p style={{ fontSize: 13, opacity: 0.8 }}>
+              {importPreview.totalIncoming} article(s) valide(s) détecté(s).
+            </p>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: 8,
+                textAlign: 'center',
+                marginBottom: 12,
+              }}
+            >
+              <div className="card" style={{ padding: 10 }}>
+                <div style={{ fontSize: 18, fontWeight: 700, color: '#16a34a' }}>
+                  +{importPreview.addedCount}
+                </div>
+                <div style={{ fontSize: 11.5, opacity: 0.75 }}>Nouveaux</div>
+              </div>
+              <div className="card" style={{ padding: 10 }}>
+                <div style={{ fontSize: 18, fontWeight: 700, color: '#2563eb' }}>
+                  {importPreview.updatedCount}
+                </div>
+                <div style={{ fontSize: 11.5, opacity: 0.75 }}>Mis à jour</div>
+              </div>
+              <div className="card" style={{ padding: 10 }}>
+                <div style={{ fontSize: 18, fontWeight: 700 }}>{importPreview.unchangedCount}</div>
+                <div style={{ fontSize: 11.5, opacity: 0.75 }}>Inchangés</div>
+              </div>
+            </div>
+
+            {pendingImport.duplicateCodes.length > 0 && (
+              <div style={{ fontSize: 12, color: '#d97706', marginBottom: 8 }}>
+                ⚠️ {pendingImport.duplicateCodes.length} code(s) en doublon dans le fichier (dernière occurrence conservée).
+              </div>
+            )}
+
+            {pendingImport.errors.length > 0 && (
+              <div style={{ fontSize: 12, color: '#dc2626', marginBottom: 8 }}>
+                ⚠️ {pendingImport.errors.length} ligne(s) ignorée(s) ({pendingImport.errors[0]}).
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
+              <label
+                className="card"
+                style={{
+                  padding: 10,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  gap: 10,
+                  alignItems: 'flex-start',
+                  borderColor: importMode === 'merge' ? '#2563eb' : undefined,
+                }}
+              >
+                <input
+                  type="radio"
+                  name="spareImportMode"
+                  checked={importMode === 'merge'}
+                  onChange={() => setImportMode('merge')}
+                />
+                <div>
+                  <strong>Fusionner par code_article (Recommandé)</strong>
+                  <div style={{ fontSize: 12, opacity: 0.75 }}>
+                    Met à jour les références existantes et ajoute les nouvelles sans supprimer les autres.
+                  </div>
+                </div>
+              </label>
+
+              <label
+                className="card"
+                style={{
+                  padding: 10,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  gap: 10,
+                  alignItems: 'flex-start',
+                  borderColor: importMode === 'replace' ? '#2563eb' : undefined,
+                }}
+              >
+                <input
+                  type="radio"
+                  name="spareImportMode"
+                  checked={importMode === 'replace'}
+                  onChange={() => setImportMode('replace')}
+                />
+                <div>
+                  <strong>Remplacer toute la liste</strong>
+                  <div style={{ fontSize: 12, opacity: 0.75 }}>
+                    Remplace intégralement le catalogue ({importPreview.removedIfReplaceCount} référence(s) non présente(s) seront retirées).
+                  </div>
+                </div>
+              </label>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button className="btn btn-ghost" onClick={() => setPendingImport(null)}>
+                Annuler
+              </button>
+              <button className="btn btn-primary" onClick={confirmImport}>
+                Valider l'import
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const filterInputStyle: React.CSSProperties = {
+  width: '100%',
+  minWidth: 72,
+  padding: '4px 6px',
+  fontSize: 11.5,
+  borderRadius: 6,
+  border: '1px solid var(--border-color, #cbd5e1)',
+  background: 'transparent',
+  color: 'inherit',
+  outline: 'none',
+};
