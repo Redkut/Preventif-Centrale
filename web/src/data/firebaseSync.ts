@@ -67,7 +67,8 @@ export function isFirebaseConfigured(): boolean {
 
 export function subscribeToRemoteStore(
   onRemoteData: (data: NocibeStoreData) => void,
-  onStatusChange?: (status: SyncStatus) => void
+  onStatusChange?: (status: SyncStatus) => void,
+  onRemoteMissing?: () => void
 ): Unsubscribe {
   const db = getDb();
   if (!db) {
@@ -82,7 +83,11 @@ export function subscribeToRemoteStore(
     ref,
     (snapshot) => {
       onStatusChange?.('synced');
-      if (!snapshot.exists() || snapshot.metadata.hasPendingWrites) {
+      if (!snapshot.exists()) {
+        onRemoteMissing?.();
+        return;
+      }
+      if (snapshot.metadata.hasPendingWrites) {
         return;
       }
       const remote = snapshot.data() as Partial<NocibeStoreData> | undefined;
@@ -90,7 +95,8 @@ export function subscribeToRemoteStore(
         onRemoteData(remote as NocibeStoreData);
       }
     },
-    () => {
+    (err) => {
+      console.error('[sync] échec lecture Firestore', err);
       onStatusChange?.('error');
     }
   );
@@ -105,9 +111,13 @@ export async function pushRemoteStore(
 
   try {
     const ref = doc(db, COLLECTION_NAME, DOCUMENT_ID);
-    await setDoc(ref, data, { merge: true });
+    // Firestore refuse les valeurs `undefined` : on les retire (aller-retour JSON).
+    const clean = JSON.parse(JSON.stringify(data)) as NocibeStoreData;
+    // Pas de merge : les suppressions (équipements, DA, overrides) doivent se propager.
+    await setDoc(ref, clean);
     onStatusChange?.('synced');
-  } catch {
+  } catch (err) {
+    console.error('[sync] échec écriture Firestore', err);
     onStatusChange?.('error');
   }
 }

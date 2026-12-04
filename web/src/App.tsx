@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import {
   loadStoreData,
+  normalizeStoreData,
   resetStoreData,
   saveStoreData,
 } from './data/storage';
@@ -47,16 +48,29 @@ export function App() {
     return false;
   });
 
+  // Autorise l'envoi au cloud seulement après la 1re lecture distante,
+  // pour qu'un navigateur neuf n'écrase pas les données du cloud avec les valeurs par défaut.
+  const remoteReady = useRef(false);
+
   useEffect(() => {
     const unsubscribe = subscribeToRemoteStore(
       (remoteData) => {
         skipNextRemotePush.current = true;
-        setData(remoteData);
+        remoteReady.current = true;
+        setData(normalizeStoreData(remoteData));
       },
-      setSyncStatus
+      setSyncStatus,
+      () => {
+        // Aucun document cloud : on initialise avec les données locales.
+        remoteReady.current = true;
+        void pushRemoteStore(dataRef.current, setSyncStatus);
+      }
     );
     return unsubscribe;
   }, []);
+
+  const dataRef = useRef(data);
+  dataRef.current = data;
 
   useEffect(() => {
     saveStoreData(data);
@@ -64,6 +78,7 @@ export function App() {
       skipNextRemotePush.current = false;
       return;
     }
+    if (!remoteReady.current) return;
     void pushRemoteStore(data, setSyncStatus);
   }, [data]);
 
