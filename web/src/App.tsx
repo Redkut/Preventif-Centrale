@@ -16,10 +16,16 @@ import {
   saveStoreData,
 } from './data/storage';
 import {
+  loadSparePartsChunked,
   pushRemoteStore,
+  pushSparePartsChunked,
   subscribeToRemoteStore,
   SyncStatus,
 } from './data/firebaseSync';
+import {
+  loadSparePartsFromIdb,
+  saveSparePartsToIdb,
+} from './data/sparePartsStorage';
 import { removeOverride, saveOverride } from './domain/completion';
 import {
   DEFAULT_SPARE_PARTS_META,
@@ -47,6 +53,11 @@ type Tab = 'dashboard' | 'planning' | 'equipment' | 'spareParts' | 'history' | '
 
 export function App() {
   const [data, setData] = useState<NocibeStoreData>(() => loadStoreData());
+  const [spareParts, setSpareParts] = useState<SparePart[]>([]);
+  const [spareSyncProgress, setSpareSyncProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
   const [tab, setTab] = useState<Tab>('dashboard');
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('disabled');
   const skipNextRemotePush = useRef(false);
@@ -60,6 +71,24 @@ export function App() {
   // Autorise l'envoi au cloud seulement après la 1re lecture distante,
   // pour qu'un navigateur neuf n'écrase pas les données du cloud avec les valeurs par défaut.
   const remoteReady = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadSparePartsFromIdb().then((localItems) => {
+      if (!cancelled && localItems.length > 0) {
+        setSpareParts(localItems);
+      }
+    });
+    void loadSparePartsChunked().then((remote) => {
+      if (!cancelled && remote && remote.items.length > 0) {
+        setSpareParts(remote.items);
+        void saveSparePartsToIdb(remote.items);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const unsubscribe = subscribeToRemoteStore(
@@ -189,10 +218,22 @@ export function App() {
   };
 
   const handleUpdateSpareParts = (
-    spareParts: SparePart[],
+    nextItems: SparePart[],
     sparePartsMeta: SparePartsMeta
   ) => {
-    setData((prev) => ({ ...prev, spareParts, sparePartsMeta }));
+    setSpareParts(nextItems);
+    setData((prev) => ({ ...prev, sparePartsMeta }));
+    void saveSparePartsToIdb(nextItems);
+    setSpareSyncProgress({ done: 0, total: 1 });
+    void pushSparePartsChunked(nextItems, sparePartsMeta, (done, total) => {
+      setSpareSyncProgress({ done, total });
+    })
+      .catch((err) => {
+        console.error('[sync] échec envoi lots spareParts', err);
+      })
+      .finally(() => {
+        setSpareSyncProgress(null);
+      });
   };
 
   const handleUpdateSparePartsMeta = (sparePartsMeta: SparePartsMeta) => {
@@ -375,8 +416,9 @@ export function App() {
         )}
         {tab === 'spareParts' && (
           <SparePartsPage
-            spareParts={data.spareParts ?? []}
+            spareParts={spareParts}
             meta={sparePartsMeta}
+            syncProgress={spareSyncProgress}
             onUpdateSpareParts={handleUpdateSpareParts}
             onUpdateMeta={handleUpdateSparePartsMeta}
           />

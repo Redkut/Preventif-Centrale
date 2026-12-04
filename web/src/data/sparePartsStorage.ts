@@ -1,0 +1,57 @@
+import { SparePart } from '../types/nocibe';
+
+const DB_NAME = 'nocibe_spare_parts_db';
+const DB_VERSION = 1;
+const STORE_NAME = 'catalog';
+const CATALOG_KEY = 'items';
+
+function openSparePartsDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB indisponible'));
+      return;
+    }
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error('Erreur ouverture IndexedDB'));
+  });
+}
+
+export async function loadSparePartsFromIdb(): Promise<SparePart[]> {
+  try {
+    const db = await openSparePartsDb();
+    return await new Promise<SparePart[]>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(CATALOG_KEY);
+      req.onsuccess = () => {
+        const res = req.result;
+        resolve(Array.isArray(res) ? (res as SparePart[]) : []);
+      };
+      req.onerror = () => resolve([]);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function saveSparePartsToIdb(items: SparePart[]): Promise<void> {
+  try {
+    const db = await openSparePartsDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.put(items, CATALOG_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // Fallback silencieux si IndexedDB indisponible
+  }
+}

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownUp,
@@ -30,6 +30,7 @@ import { SparePart, SparePartsMeta } from '../types/nocibe';
 interface Props {
   spareParts: SparePart[];
   meta?: SparePartsMeta;
+  syncProgress?: { done: number; total: number } | null;
   onUpdateSpareParts: (items: SparePart[], nextMeta: SparePartsMeta) => void;
   onUpdateMeta: (nextMeta: SparePartsMeta) => void;
 }
@@ -37,16 +38,18 @@ interface Props {
 type SortKey = keyof SparePart;
 
 const PAGE_SIZE = 100;
-const FIRESTORE_WARN_BYTES = 750 * 1024;
 
 export function SparePartsPage({
   spareParts,
   meta = DEFAULT_SPARE_PARTS_META,
+  syncProgress = null,
   onUpdateSpareParts,
   onUpdateMeta,
 }: Props) {
   const [globalQuery, setGlobalQuery] = useState('');
   const [filters, setFilters] = useState<SparePartColumnFilters>(EMPTY_SPARE_PART_FILTERS);
+  const deferredGlobalQuery = useDeferredValue(globalQuery);
+  const deferredFilters = useDeferredValue(filters);
   const [sortKey, setSortKey] = useState<SortKey>('code_article');
   const [sortAsc, setSortAsc] = useState(true);
   const [page, setPage] = useState(1);
@@ -73,8 +76,8 @@ export function SparePartsPage({
   }, [spareParts]);
 
   const filteredItems = useMemo(
-    () => filterSpareParts(spareParts, globalQuery, filters),
-    [spareParts, globalQuery, filters]
+    () => filterSpareParts(spareParts, deferredGlobalQuery, deferredFilters),
+    [spareParts, deferredGlobalQuery, deferredFilters]
   );
 
   const sortedItems = useMemo(() => {
@@ -220,9 +223,10 @@ export function SparePartsPage({
     return computeImportPreview(spareParts, pendingImport.items);
   }, [pendingImport, spareParts]);
 
-  const sizeWarning = useMemo(() => {
+  const catalogSizeLabel = useMemo(() => {
     const bytes = estimateSparePartsByteSize(spareParts);
-    return bytes > FIRESTORE_WARN_BYTES ? Math.round(bytes / 1024) : null;
+    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} Mo`;
+    return `${Math.round(bytes / 1024)} Ko`;
   }, [spareParts]);
 
   const lastUpdateFormatted = meta.lastUpdatedAt
@@ -251,6 +255,7 @@ export function SparePartsPage({
           <div style={{ fontSize: 12.5, opacity: 0.75, marginTop: 4 }}>
             Dernière mise à jour : <strong>{lastUpdateFormatted}</strong>
             {meta.lastImportFileName ? ` • Fichier : ${meta.lastImportFileName}` : ''}
+            {spareParts.length > 0 ? ` • Taille : ${catalogSizeLabel}` : ''}
           </div>
         </div>
 
@@ -314,16 +319,16 @@ export function SparePartsPage({
         </div>
       )}
 
-      {sizeWarning && (
+      {syncProgress && (
         <div
           className="card"
           style={{
-            borderColor: '#f59e0b',
-            background: 'rgba(245, 158, 11, 0.1)',
+            borderColor: '#2563eb',
+            background: 'rgba(37, 99, 235, 0.1)',
             fontSize: 13,
           }}
         >
-          ⚠️ Catalogue volumineux ({sizeWarning} Ko). La limite Firestore par document est de 1 024 Ko.
+          ☁️ Synchronisation Cloud par lots en cours : {syncProgress.done} / {syncProgress.total} lot(s)...
         </div>
       )}
 

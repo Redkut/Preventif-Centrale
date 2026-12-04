@@ -314,10 +314,18 @@ service cloud.firestore {
 
     // Shared plant state for NOCIBE web app (no auth screen yet)
     match /plant_state/{docId} {
-      allow get, list: if docId == 'nocibe_main';
-      allow create, update: if docId == 'nocibe_main' &&
-                               request.resource.data.equipments is list &&
-                               request.resource.data.profile is map;
+      allow get, list: if docId == 'nocibe_main' ||
+                          docId == 'spare_parts_meta' ||
+                          docId.matches('^spare_parts_chunk_[0-9]+$');
+      allow create, update: if (docId == 'nocibe_main' &&
+                                request.resource.data.equipments is list &&
+                                request.resource.data.profile is map) ||
+                               (docId == 'spare_parts_meta' &&
+                                request.resource.data.chunkCount is int &&
+                                request.resource.data.totalItems is int) ||
+                               (docId.matches('^spare_parts_chunk_[0-9]+$') &&
+                                request.resource.data.index is int &&
+                                request.resource.data.items is list);
     }
   }
 }

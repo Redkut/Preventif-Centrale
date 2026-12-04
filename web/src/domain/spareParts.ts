@@ -334,3 +334,33 @@ export function estimateSparePartsByteSize(items: SparePart[]): number {
   }
   return json.length;
 }
+
+export function chunkSpareParts(
+  items: SparePart[],
+  maxBytesPerChunk: number = 450_000
+): SparePart[][] {
+  if (items.length === 0) return [];
+  const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+  const byteLen = (str: string) => (encoder ? encoder.encode(str).length : str.length);
+
+  const chunks: SparePart[][] = [];
+  let current: SparePart[] = [];
+  let currentBytes = 2; // "[]"
+
+  for (const item of items) {
+    const itemBytes = byteLen(JSON.stringify(item)) + 1; // + ","
+    if (current.length > 0 && currentBytes + itemBytes > maxBytesPerChunk) {
+      chunks.push(current);
+      current = [item];
+      currentBytes = 2 + itemBytes;
+    } else {
+      current.push(item);
+      currentBytes += itemBytes;
+    }
+  }
+
+  if (current.length > 0) {
+    chunks.push(current);
+  }
+  return chunks;
+}

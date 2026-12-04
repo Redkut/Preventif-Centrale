@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chunkSpareParts,
   computeImportPreview,
   DEFAULT_SPARE_PARTS_META,
   EMPTY_SPARE_PART_FILTERS,
@@ -178,5 +179,15 @@ describe('spareParts domain', () => {
       'en_commande',
       'description',
     ]);
+  });
+
+  it('chunkSpareParts splits large lists under maxBytesPerChunk', () => {
+    const many: SparePart[] = Array.from({ length: 12 }, (_, idx) => ({
+      ...SAMPLE_ITEMS[0],
+      code_article: String(idx).padStart(5, '0'),
+    }));
+    const chunks = chunkSpareParts(many, 600);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.flat()).toHaveLength(12);
   });
 });

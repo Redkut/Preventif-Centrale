@@ -3,12 +3,14 @@ import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
 import {
   getFirestore,
   doc,
+  getDoc,
   onSnapshot,
   setDoc,
   Firestore,
   Unsubscribe,
 } from 'firebase/firestore';
-import { NocibeStoreData } from '../types/nocibe';
+import { chunkSpareParts } from '../domain/spareParts';
+import { NocibeStoreData, SparePart, SparePartsMeta } from '../types/nocibe';
 
 export type SyncStatus = 'disabled' | 'connecting' | 'synced' | 'error';
 
@@ -111,13 +113,88 @@ export async function pushRemoteStore(
 
   try {
     const ref = doc(db, COLLECTION_NAME, DOCUMENT_ID);
+    // Exclure spareParts (stocké en lots séparés pour supporter 10 Mo+)
+    const { spareParts: _ignored, ...rest } = data;
     // Firestore refuse les valeurs `undefined` : on les retire (aller-retour JSON).
-    const clean = JSON.parse(JSON.stringify(data)) as NocibeStoreData;
+    const clean = JSON.parse(JSON.stringify(rest)) as NocibeStoreData;
     // Pas de merge : les suppressions (équipements, DA, overrides) doivent se propager.
     await setDoc(ref, clean);
     onStatusChange?.('synced');
   } catch (err) {
     console.error('[sync] échec écriture Firestore', err);
     onStatusChange?.('error');
+  }
+}
+
+const SPARE_META_DOC_ID = 'spare_parts_meta';
+
+export async function pushSparePartsChunked(
+  items: SparePart[],
+  meta: SparePartsMeta,
+  onProgress?: (done: number, total: number) => void
+): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+
+  const chunks = chunkSpareParts(items, 450_000);
+  const total = chunks.length;
+
+  for (let i = 0; i < total; i++) {
+    const chunkRef = doc(db, COLLECTION_NAME, `spare_parts_chunk_${i}`);
+    await setDoc(chunkRef, {
+      index: i,
+      items: chunks[i],
+    });
+    onProgress?.(i + 1, total);
+  }
+
+  const metaRef = doc(db, COLLECTION_NAME, SPARE_META_DOC_ID);
+  await setDoc(metaRef, {
+    chunkCount: total,
+    totalItems: items.length,
+    lastUpdatedAt: meta.lastUpdatedAt,
+    lastUpdatedMonth: meta.lastUpdatedMonth,
+    lastImportFileName: meta.lastImportFileName ?? null,
+  });
+}
+
+export async function loadSparePartsChunked(): Promise<{
+  items: SparePart[];
+  lastUpdatedAt: string | null;
+} | null> {
+  const db = getDb();
+  if (!db) return null;
+
+  try {
+    const metaSnap = await getDoc(doc(db, COLLECTION_NAME, SPARE_META_DOC_ID));
+    if (!metaSnap.exists()) return null;
+
+    const metaData = metaSnap.data() as {
+      chunkCount?: number;
+      lastUpdatedAt?: string | null;
+    };
+    const chunkCount = typeof metaData.chunkCount === 'number' ? metaData.chunkCount : 0;
+    if (chunkCount <= 0) {
+      return { items: [], lastUpdatedAt: metaData.lastUpdatedAt ?? null };
+    }
+
+    const allItems: SparePart[] = [];
+    for (let i = 0; i < chunkCount; i++) {
+      const chunkSnap = await getDoc(doc(db, COLLECTION_NAME, `spare_parts_chunk_${i}`));
+      if (chunkSnap.exists()) {
+        const chunkData = chunkSnap.data() as { items?: SparePart[] };
+        if (Array.isArray(chunkData.items)) {
+          allItems.push(...chunkData.items);
+        }
+      }
+    }
+
+    return {
+      items: allItems,
+      lastUpdatedAt: metaData.lastUpdatedAt ?? null,
+    };
+  } catch (err) {
+    console.error('[sync] échec lecture lots spareParts Firestore', err);
+    return null;
   }
 }
