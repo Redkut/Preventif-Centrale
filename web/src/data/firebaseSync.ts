@@ -92,17 +92,16 @@ export function subscribeToRemoteStore(
     (snapshot) => {
       if (snapshot.metadata.hasPendingWrites) {
         onStatusChange?.('pending');
-      } else if (snapshot.metadata.fromCache) {
-        // Une copie locale du cache n'est pas une confirmation du serveur.
-        onStatusChange?.('connecting');
-      } else {
-        onStatusChange?.('synced');
-      }
-      if (!snapshot.exists()) {
-        onRemoteMissing?.();
         return;
       }
-      if (snapshot.metadata.hasPendingWrites) {
+      if (snapshot.metadata.fromCache) {
+        // Le cache local ne permet ni de confirmer les données ni de conclure que le document distant manque.
+        onStatusChange?.('connecting');
+        return;
+      }
+      onStatusChange?.('synced');
+      if (!snapshot.exists()) {
+        onRemoteMissing?.();
         return;
       }
       const remote = snapshot.data() as Partial<NocibeStoreData> | undefined;
