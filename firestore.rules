@@ -316,7 +316,9 @@ service cloud.firestore {
     match /plant_state/{docId} {
       allow get, list: if docId == 'nocibe_main' ||
                           docId == 'spare_parts_meta' ||
-                          docId.matches('^spare_parts_chunk_[0-9]+$');
+                          docId.matches('^spare_parts_chunk_[0-9]+$') ||
+                          docId == 'nocibe_eq_parts_meta' ||
+                          docId.matches('^nocibe_eq_parts_chunk_[0-9]+$');
       allow create, update: if (docId == 'nocibe_main' &&
                                 request.resource.data.equipments is list &&
                                 request.resource.data.profile is map) ||
@@ -325,6 +327,15 @@ service cloud.firestore {
                                 request.resource.data.totalItems is int) ||
                                (docId.matches('^spare_parts_chunk_[0-9]+$') &&
                                 request.resource.data.index is int &&
+                                request.resource.data.items is list) ||
+                               (docId == 'nocibe_eq_parts_meta' &&
+                                request.resource.data.chunkCount is int &&
+                                request.resource.data.chunkCount >= 0 &&
+                                request.resource.data.totalItems is int &&
+                                request.resource.data.totalItems >= 0) ||
+                               (docId.matches('^nocibe_eq_parts_chunk_[0-9]+$') &&
+                                request.resource.data.index is int &&
+                                request.resource.data.index >= 0 &&
                                 request.resource.data.items is list);
     }
   }
