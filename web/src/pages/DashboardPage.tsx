@@ -110,17 +110,6 @@ export const DashboardPage: React.FC<Props> = ({
   const readingAgeDays = readingDate
     ? Math.floor((today.getTime() - readingDate.getTime()) / 86400000)
     : null;
-  // Les relevés sont hebdomadaires : 7 jours = vigilance, 14 jours = relevé ancien.
-  const freshnessLabel =
-    readingAgeDays === null
-      ? 'Date invalide ou non renseignée'
-      : readingAgeDays < 0
-      ? 'Date future à vérifier'
-      : readingAgeDays <= 7
-      ? 'À jour'
-      : readingAgeDays <= 14
-      ? 'À surveiller'
-      : 'Relevé ancien';
 
   const dataIssues = useMemo(() => {
     const issues: string[] = [];
@@ -251,15 +240,6 @@ export const DashboardPage: React.FC<Props> = ({
           <div className="kpi-label">Commandes DA ouvertes</div>
           <div className="kpi-value">{openOrdersCount}</div>
           <div className="kpi-sub">Suivi approvisionnement</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Fraîcheur du relevé</div>
-          <div className="kpi-value">
-            {readingAgeDays === null || readingAgeDays < 0 ? 'À vérifier' : `${readingAgeDays} j`}
-          </div>
-          <div className={`kpi-sub ${readingAgeDays === null || readingAgeDays > 7 ? 'warn' : ''}`}>
-            {freshnessLabel}
-          </div>
         </div>
       </div>
 
