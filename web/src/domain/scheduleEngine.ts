@@ -33,6 +33,24 @@ export const URGENCY_LABELS: Record<MilestoneUrgency, string> = {
   NO_COUNTER: 'Sans compteur',
 };
 
+/** Options uniques pour les filtres d'urgence (sans les alias rétrocompatibles APPROACHING / NORMAL). */
+export const URGENCY_FILTER_OPTIONS: readonly MilestoneUrgency[] = [
+  'OVERDUE',
+  'IMMINENT',
+  'SOON',
+  'REVISION',
+  'OUT_OF_SERVICE',
+  'OK',
+];
+
+/** Rang de priorité pour la section "Équipements prioritaires" : 1. Dépassé, 2. Imminent, 3. Hors service. */
+export function getUrgencyPriorityRank(urgency: MilestoneUrgency): number {
+  if (urgency === 'OVERDUE') return 0;
+  if (urgency === 'IMMINENT') return 1;
+  if (urgency === 'OUT_OF_SERVICE') return 2;
+  return 3;
+}
+
 export interface EquipmentMilestone {
   // Champs rétrocompatibles (DashboardPage / composants existants)
   equipment: Equipment;

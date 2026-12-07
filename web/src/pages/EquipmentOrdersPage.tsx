@@ -317,6 +317,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                             }
                           }}
                           title="Supprimer"
+                          aria-label={`Supprimer l'équipement ${eq.code}`}
                         >
                           <Trash2 size={14} />
                         </button>

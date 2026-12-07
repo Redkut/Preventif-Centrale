@@ -10,7 +10,9 @@ import {
   computeOverhaulMilestone,
   formatHours,
   getNextMaintenanceLevel,
+  getUrgencyPriorityRank,
   MilestoneUrgency,
+  URGENCY_FILTER_OPTIONS,
   URGENCY_LABELS,
 } from '../domain/scheduleEngine';
 import {
@@ -152,6 +154,11 @@ export const DashboardPage: React.FC<Props> = ({
     return issues;
   }, [data.equipments, readingAgeDays]);
 
+  const missingLastMaintenanceCount = useMemo(
+    () => data.equipments.filter((eq) => eq.hasHourCounter && !(eq.lastMajorHours > 0)).length,
+    [data.equipments]
+  );
+
   const priorityMilestones = useMemo(
     () =>
       milestones
@@ -162,9 +169,8 @@ export const DashboardPage: React.FC<Props> = ({
             m.urgency === 'IMMINENT'
         )
         .sort((a, b) => {
-          const priority = (urgency: MilestoneUrgency) =>
-            urgency === 'OUT_OF_SERVICE' ? 0 : urgency === 'OVERDUE' ? 1 : 2;
-          const difference = priority(a.urgency) - priority(b.urgency);
+          const difference =
+            getUrgencyPriorityRank(a.urgency) - getUrgencyPriorityRank(b.urgency);
           if (difference !== 0) return difference;
           return a.remainingHours - b.remainingHours;
         })
@@ -175,7 +181,7 @@ export const DashboardPage: React.FC<Props> = ({
   const urgencyBadgeClass = (u: string) => {
     if (u === 'OVERDUE' || u === 'OUT_OF_SERVICE') return 'pill red';
     if (u === 'IMMINENT' || u === 'REVISION') return 'pill amber';
-    if (u === 'APPROACHING') return 'pill blue';
+    if (u === 'SOON' || u === 'APPROACHING') return 'pill blue';
     return 'pill green';
   };
 
@@ -197,6 +203,28 @@ export const DashboardPage: React.FC<Props> = ({
           </button>
         </div>
       </div>
+
+      {(readingAgeDays === null || readingAgeDays > 7) && (
+        <div className="alert-banner-danger" role="alert">
+          <div>
+            <strong>
+              ⚠️{' '}
+              {readingAgeDays === null
+                ? 'Date du dernier relevé invalide ou manquante.'
+                : `Données obsolètes (${readingAgeDays} jours).`}
+            </strong>{' '}
+            <span>Veuillez saisir ou importer le relevé hebdomadaire.</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-accent"
+            style={{ padding: '6px 12px', fontSize: 12.5 }}
+            onClick={() => setShowModal(true)}
+          >
+            <Plus size={14} /> Saisir le relevé
+          </button>
+        </div>
+      )}
 
       <div className="kpi-grid">
         {familyAvailability
@@ -249,9 +277,15 @@ export const DashboardPage: React.FC<Props> = ({
         <section>
           <h3 style={{ marginTop: 0 }}>Contrôle de cohérence des données</h3>
           {dataIssues.length === 0 ? (
-            <p style={{ color: 'var(--success, #16a34a)', marginBottom: 0 }}>
-              Aucune anomalie détectée dans les champs contrôlés.
-            </p>
+            overdueMilestones.length > 0 ? (
+              <p style={{ color: 'var(--accent, #d97706)', fontWeight: 600, marginBottom: 0 }}>
+                Format des données valide, mais ⚠️ {overdueMilestones.length} équipement(s) en dépassement critique.
+              </p>
+            ) : (
+              <p style={{ color: 'var(--success, #16a34a)', marginBottom: 0 }}>
+                Format des données valide et aucun dépassement critique détecté.
+              </p>
+            )
           ) : (
             <>
               <p style={{ color: 'var(--danger, #dc2626)', marginTop: 0 }}>
@@ -269,6 +303,11 @@ export const DashboardPage: React.FC<Props> = ({
               )}
             </>
           )}
+          {missingLastMaintenanceCount > 0 && (
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8, marginBottom: 0 }}>
+              Qualité des données : {missingLastMaintenanceCount} équipement(s) avec compteur sans « Dernière maint. » renseignée.
+            </p>
+          )}
         </section>
         <section>
           <h3 style={{ marginTop: 0 }}>Équipements prioritaires</h3>
@@ -280,7 +319,9 @@ export const DashboardPage: React.FC<Props> = ({
                 <li key={m.equipment.id} style={{ marginBottom: 6 }}>
                   <strong>{m.equipment.code}</strong> — {URGENCY_LABELS[m.urgency]}
                   {' · '}
-                  {formatHours(m.remainingHours)}
+                  {m.urgency === 'OUT_OF_SERVICE'
+                    ? 'En attente de réparation'
+                    : formatHours(m.remainingHours)}
                 </li>
               ))}
             </ul>
@@ -302,6 +343,7 @@ export const DashboardPage: React.FC<Props> = ({
           <h3 style={{ marginBottom: 0 }}>Prochains jalons de maintenance</h3>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <select
+              aria-label="Filtrer par famille d'équipements"
               value={familyFilter}
               onChange={(e) =>
                 setFamilyFilter(e.target.value as 'ALL' | EquipmentCategory)
@@ -325,6 +367,7 @@ export const DashboardPage: React.FC<Props> = ({
               )}
             </select>
             <select
+              aria-label="Filtrer par niveau d'urgence"
               value={urgencyFilter}
               onChange={(e) =>
                 setUrgencyFilter(e.target.value as 'ALL' | MilestoneUrgency)
@@ -339,7 +382,7 @@ export const DashboardPage: React.FC<Props> = ({
               }}
             >
               <option value="ALL">Toutes urgences</option>
-              {(Object.keys(URGENCY_LABELS) as MilestoneUrgency[]).map((u) => (
+              {URGENCY_FILTER_OPTIONS.map((u) => (
                 <option key={u} value={u}>
                   {URGENCY_LABELS[u]}
                 </option>
@@ -389,6 +432,9 @@ export const DashboardPage: React.FC<Props> = ({
             </div>
           )}
           <table>
+            <caption className="sr-only">
+              Tableau des prochains jalons de maintenance par équipement
+            </caption>
             <thead>
               <tr>
                 <th>Équipement</th>
@@ -401,87 +447,114 @@ export const DashboardPage: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody>
-              {filteredMilestones.map((m) => (
-                <tr key={m.equipment.id}>
-                  <td>
-                    <strong>{m.equipment.code}</strong> — {m.equipment.name}
-                  </td>
-                  <td>
-                    <strong>Cumul : {formatHours(m.equipment.currentHours)}</strong>
-                  </td>
-                  <td>
-                    <div>
-                      {m.equipment.lastMajorHours > 0
-                        ? `Cumul : ${formatHours(m.equipment.lastMajorHours)}`
-                        : '—'}
-                    </div>
-                    {m.equipment.lastMaintenanceDate && (
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                        {m.equipment.lastMaintenanceDate}
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    <div>
-                      <strong>{m.gammeLabel}</strong>{' '}
-                      <span className="pill blue">{m.occurrenceLabel}</span>
-                    </div>
-                    <div style={{ marginTop: 6 }}>
-                      {(() => {
-                        const oh = computeOverhaulMilestone(
-                          m.equipment,
-                          data.profile.lastReadingDate,
-                          m
-                        );
-                        const showNext = !oh || !oh.sameAsNextMaintenance;
-                        return (
-                          <>
-                            {showNext && (
-                              <MaintenanceProgressBar
-                                title="Prochain entretien"
-                                progressRatio={m.progressFraction}
-                                remainingHours={m.remainingHours}
-                                targetText={`cible ${formatHours(m.nextTargetHours)}`}
-                                dateText={m.estimatedDate}
-                                level={getNextMaintenanceLevel(m.remainingHours)}
-                              />
-                            )}
-                            {oh && (
-                              <div
-                                title={`Alerte overhaul à ${formatHours(oh.thresholdHours)} de l'échéance`}
-                              >
-                                <MaintenanceProgressBar
-                                  title={`Overhaul ${formatHours(oh.intervalHours)}`}
-                                  progressRatio={oh.progressRatio}
-                                  remainingHours={oh.remainingHours}
-                                  targetText={`cible ${formatHours(oh.targetCounterHours)}`}
-                                  dateText={oh.estimatedDate}
-                                  level={oh.level}
-                                />
-                              </div>
-                            )}
-                          </>
-                        );
-                      })()}
-                    </div>
-                  </td>
-                  <td
-                    style={
-                      m.remainingHours <= 0
-                        ? { color: 'var(--danger, #dc2626)', fontWeight: 700 }
-                        : undefined
-                    }
+              {filteredMilestones.map((m) => {
+                const isOutOfService = m.urgency === 'OUT_OF_SERVICE';
+                const isOverdue = m.urgency === 'OVERDUE';
+                return (
+                  <tr
+                    key={m.equipment.id}
+                    className={isOverdue ? 'row-overdue' : undefined}
                   >
-                    {formatHours(m.remainingHours)}
-                  </td>
-                  <td>{m.estimatedMonthLabel}</td>
-                  <td>
-                    <span className={urgencyBadgeClass(m.urgency)}>
-                      {URGENCY_LABELS[m.urgency]}
-                    </span>
-                  </td>
-                </tr>
-              ))}
+                    <td>
+                      <strong>{m.equipment.code}</strong> — {m.equipment.name}
+                    </td>
+                    <td>
+                      <strong>Cumul : {formatHours(m.equipment.currentHours)}</strong>
+                    </td>
+                    <td>
+                      <div>
+                        {m.equipment.lastMajorHours > 0
+                          ? `Cumul : ${formatHours(m.equipment.lastMajorHours)}`
+                          : '—'}
+                      </div>
+                      {m.equipment.lastMaintenanceDate && (
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          {m.equipment.lastMaintenanceDate}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      {isOutOfService ? (
+                        <div>
+                          <span className="pill amber">En attente de réparation</span>
+                          {m.equipment.defectText && m.equipment.defectText !== 'RAS' && (
+                            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>
+                              {m.equipment.defectText}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          <div>
+                            <strong>{m.gammeLabel}</strong>{' '}
+                            <span className="pill blue">{m.occurrenceLabel}</span>
+                          </div>
+                          <div style={{ marginTop: 6 }}>
+                            {(() => {
+                              const oh = computeOverhaulMilestone(
+                                m.equipment,
+                                data.profile.lastReadingDate,
+                                m
+                              );
+                              const showNext = !oh || !oh.sameAsNextMaintenance;
+                              return (
+                                <>
+                                  {showNext && (
+                                    <MaintenanceProgressBar
+                                      title="Prochain entretien"
+                                      progressRatio={m.progressFraction}
+                                      remainingHours={m.remainingHours}
+                                      targetText={`cible ${formatHours(m.nextTargetHours)}`}
+                                      dateText={m.estimatedDate}
+                                      level={getNextMaintenanceLevel(m.remainingHours)}
+                                    />
+                                  )}
+                                  {oh && (
+                                    <div
+                                      title={`Alerte overhaul à ${formatHours(oh.thresholdHours)} de l'échéance`}
+                                    >
+                                      <MaintenanceProgressBar
+                                        title={`Overhaul ${formatHours(oh.intervalHours)}`}
+                                        progressRatio={oh.progressRatio}
+                                        remainingHours={oh.remainingHours}
+                                        targetText={`cible ${formatHours(oh.targetCounterHours)}`}
+                                        dateText={oh.estimatedDate}
+                                        level={oh.level}
+                                      />
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
+                          </div>
+                        </>
+                      )}
+                    </td>
+                    <td
+                      style={
+                        !isOutOfService && m.remainingHours <= 0
+                          ? { color: 'var(--danger, #dc2626)', fontWeight: 700, whiteSpace: 'nowrap' }
+                          : { whiteSpace: 'nowrap' }
+                      }
+                    >
+                      {isOutOfService ? (
+                        <span style={{ color: 'var(--text-muted)' }}>—</span>
+                      ) : (
+                        <>
+                          {m.remainingHours <= 0 && <span aria-hidden="true">⚠️ </span>}
+                          {formatHours(m.remainingHours)}
+                        </>
+                      )}
+                    </td>
+                    <td>{isOutOfService ? '—' : m.estimatedMonthLabel}</td>
+                    <td>
+                      <span className={urgencyBadgeClass(m.urgency)}>
+                        {URGENCY_LABELS[m.urgency]}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

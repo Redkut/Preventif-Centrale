@@ -76,6 +76,13 @@ export function App() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('disabled');
   const skipNextRemotePush = useRef(false);
   const [dark, setDark] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('nocibe_theme');
+      if (saved === 'dark') return true;
+      if (saved === 'light') return false;
+    } catch {
+      // Ignore storage errors
+    }
     if (typeof window !== 'undefined' && window.matchMedia) {
       return window.matchMedia('(prefers-color-scheme: dark)').matches;
     }
@@ -146,7 +153,13 @@ export function App() {
   }, [data]);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    const theme = dark ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('nocibe_theme', theme);
+    } catch {
+      // Ignore storage errors
+    }
   }, [dark]);
 
   const handleWeeklyReading = (
@@ -408,7 +421,7 @@ export function App() {
                 La mise à jour JSON des pièces de rechange n&apos;a pas encore été effectuée ce mois-ci.
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button className="btn btn-primary" onClick={() => setTab('spareParts')}>
                 Mettre à jour (Importer JSON)
               </button>

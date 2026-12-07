@@ -10,8 +10,11 @@ import {
   computeOverhaulMilestone,
   getDefaultMaintenanceTiers,
   getEffectiveMaintenanceTiers,
+  getUrgencyPriorityRank,
   parseReadingYearMonth,
   recordCompletedMaintenance,
+  URGENCY_FILTER_OPTIONS,
+  URGENCY_LABELS,
 } from '../scheduleEngine';
 
 function makeBaseEquipment(overrides: Partial<Equipment> = {}): Equipment {
@@ -777,6 +780,25 @@ describe('scheduleEngine', () => {
       const mIso = computeEquipmentMilestone(eq, '2026-11-26');
       expect(mIso.estimatedMonthLabel).toBe(mFr.estimatedMonthLabel);
       expect(mIso.estimatedDate).toBe(mFr.estimatedDate);
+    });
+
+    it('URGENCY_FILTER_OPTIONS ne contient aucun libellé en doublon', () => {
+      const labels = URGENCY_FILTER_OPTIONS.map((u) => URGENCY_LABELS[u]);
+      expect(new Set(labels).size).toBe(labels.length);
+      expect(URGENCY_FILTER_OPTIONS).not.toContain('APPROACHING');
+      expect(URGENCY_FILTER_OPTIONS).not.toContain('NORMAL');
+    });
+
+    it('getUrgencyPriorityRank place OVERDUE avant IMMINENT avant OUT_OF_SERVICE', () => {
+      expect(getUrgencyPriorityRank('OVERDUE')).toBeLessThan(
+        getUrgencyPriorityRank('IMMINENT')
+      );
+      expect(getUrgencyPriorityRank('IMMINENT')).toBeLessThan(
+        getUrgencyPriorityRank('OUT_OF_SERVICE')
+      );
+      expect(getUrgencyPriorityRank('OUT_OF_SERVICE')).toBeLessThan(
+        getUrgencyPriorityRank('OK')
+      );
     });
   });
 });

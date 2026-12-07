@@ -67,7 +67,7 @@ export const DashboardCharts: React.FC<Props> = ({ data, familyAvailability }) =
           <div style={{ width: '100%', height: 240 }}>
             <ResponsiveContainer>
               <BarChart data={equipmentHoursData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="code" tick={{ fontSize: 10 }} interval={0} angle={-20} textAnchor="end" height={45} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip />
@@ -83,24 +83,30 @@ export const DashboardCharts: React.FC<Props> = ({ data, familyAvailability }) =
         <h3 style={{ marginTop: 0, marginBottom: '12px', fontSize: '1rem' }}>
           Disponibilité par famille d'équipements
         </h3>
-        <div style={{ width: '100%', height: 240 }}>
-          <ResponsiveContainer>
-            <BarChart
-              data={availabilityData}
-              layout="vertical"
-              margin={{ top: 8, right: 16, left: 8, bottom: 0 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
-              <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11 }} />
-              <Tooltip />
-              <Legend />
-              <Bar dataKey="EnMarche" name="En marche (M)" stackId="a" fill="#16a34a" barSize={16} />
-              <Bar dataKey="Arret" name="Arrêt / Hors service (A)" stackId="a" fill="#dc2626" barSize={16} />
-              <Bar dataKey="Surveillance" name="Surveillance (S)" stackId="a" fill="#f59e0b" barSize={16} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+        {availabilityData.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+            Aucune donnée de disponibilité par famille.
+          </p>
+        ) : (
+          <div style={{ width: '100%', height: 240 }}>
+            <ResponsiveContainer>
+              <BarChart
+                data={availabilityData}
+                layout="vertical"
+                margin={{ top: 8, right: 16, left: 8, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11 }} />
+                <Tooltip />
+                <Legend />
+                <Bar dataKey="EnMarche" name="En marche (M)" stackId="a" fill="#16a34a" barSize={16} />
+                <Bar dataKey="Arret" name="Arrêt / Hors service (A)" stackId="a" fill="#dc2626" barSize={16} />
+                <Bar dataKey="Surveillance" name="Surveillance (S)" stackId="a" fill="#f59e0b" barSize={16} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
     </div>
   );
