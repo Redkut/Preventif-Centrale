@@ -30,7 +30,12 @@
   --border: #33475c;
   --text: #f1f5f9;
   --text-muted: #94a3b8;
-  --primary-soft: #163a63;
+  --primary-soft: rgba(59, 130, 246, 0.2);
+  --green: #86efac;
+  --green-soft: rgba(34, 197, 94, 0.16);
+  --red: #fca5a5;
+  --red-soft: rgba(239, 68, 68, 0.18);
+  --accent-soft: rgba(245, 158, 11, 0.18);
 }
 
 * {
@@ -53,6 +58,10 @@ body {
 
 .sidebar {
   width: 245px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
   background: var(--primary-dark);
   color: #e2e8f0;
   padding: 20px 14px;
@@ -256,6 +265,7 @@ th {
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .pill.red {
@@ -268,6 +278,10 @@ th {
   color: #92400e;
 }
 
+[data-theme='dark'] .pill.amber {
+  color: #fcd34d;
+}
+
 .pill.green {
   background: var(--green-soft);
   color: var(--green);
@@ -276,6 +290,10 @@ th {
 .pill.blue {
   background: var(--primary-soft);
   color: var(--primary);
+}
+
+[data-theme='dark'] .pill.blue {
+  color: #93c5fd;
 }
 
 .progress-track {
@@ -514,6 +532,55 @@ th.gantt-sticky-col {
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
 }
 
+.modal.modal-wide {
+  max-width: 760px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+
+.modal-header h3 {
+  margin: 0;
+}
+
+.modal-body {
+  padding: 18px 22px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+
+.modal-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .modal-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
 .field {
   margin-bottom: 12px;
 }
@@ -530,7 +597,8 @@ th.gantt-sticky-col {
 .field select,
 .field textarea {
   width: 100%;
-  padding: 9px 11px;
+  min-height: 38px;
+  padding: 8px 11px;
   border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 13.5px;
@@ -551,27 +619,48 @@ th.gantt-sticky-col {
   }
   .sidebar {
     position: fixed;
+    top: auto;
     bottom: 0;
     left: 0;
     right: 0;
     width: 100%;
+    height: auto;
     flex-direction: row;
-    padding: 8px;
+    padding: 6px 8px;
     z-index: 100;
-    justify-content: space-around;
+    overflow-x: auto;
+    justify-content: flex-start;
+    gap: 4px;
   }
   .brand,
   .sidebar-footer {
     display: none;
   }
   .nav-btn {
+    width: auto;
+    flex: 1 1 0;
+    min-width: 0;
     flex-direction: column;
-    gap: 4px;
-    font-size: 11px;
-    padding: 6px 8px;
+    gap: 3px;
+    font-size: 10px;
+    padding: 6px 4px;
     align-items: center;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .kpi-card {
+    padding: 12px;
+  }
+  .kpi-value {
+    font-size: 20px;
   }
   .main-content {
-    padding: 16px 14px 88px;
+    padding: 16px 14px 96px;
   }
 }

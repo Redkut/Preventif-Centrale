@@ -454,248 +454,267 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
       {editingEquipment && (
         <div className="modal-backdrop">
           <form
-            className="modal"
+            className="modal modal-wide"
             onSubmit={(e) => {
               e.preventDefault();
               onSaveEquipment(editingEquipment);
               setEditingEquipment(null);
             }}
           >
-            <h3>{editingEquipment.code ? `Modifier ${editingEquipment.code}` : 'Nouvel équipement'}</h3>
-            <div className="field">
-              <label>Code</label>
-              <input
-                type="text"
-                value={editingEquipment.code}
-                onChange={(e) =>
-                  setEditingEquipment({ ...editingEquipment, code: e.target.value })
-                }
-                required
-              />
-            </div>
-            <div className="field">
-              <label>Nom</label>
-              <input
-                type="text"
-                value={editingEquipment.name}
-                onChange={(e) =>
-                  setEditingEquipment({ ...editingEquipment, name: e.target.value })
-                }
-                required
-              />
-            </div>
-            <div className="field">
-              <label>Statut</label>
-              <select
-                value={editingEquipment.status}
-                onChange={(e) =>
-                  setEditingEquipment({
-                    ...editingEquipment,
-                    status: e.target.value as EquipmentStatus,
-                  })
-                }
+            <div className="modal-header">
+              <h3>{editingEquipment.code ? `Modifier ${editingEquipment.code}` : 'Nouvel équipement'}</h3>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ padding: '4px 10px', fontSize: 16, lineHeight: 1 }}
+                onClick={() => setEditingEquipment(null)}
+                aria-label="Fermer"
               >
-                {(Object.keys(EQUIPMENT_STATUS_LABELS) as EquipmentStatus[]).map(
-                  (s) => (
-                    <option key={s} value={s}>
-                      {EQUIPMENT_STATUS_LABELS[s]}
-                    </option>
-                  )
-                )}
-              </select>
+                ×
+              </button>
             </div>
-            <div className="field">
-              <label>Catégorie</label>
-              <select
-                value={editingEquipment.category}
-                onChange={(e) =>
-                  setEditingEquipment({
-                    ...editingEquipment,
-                    category: e.target.value as EquipmentCategory,
-                  })
-                }
-              >
-                {(Object.keys(EQUIPMENT_CATEGORY_LABELS) as EquipmentCategory[]).map(
-                  (c) => (
-                    <option key={c} value={c}>
-                      {EQUIPMENT_CATEGORY_LABELS[c]}
-                    </option>
-                  )
-                )}
-              </select>
-            </div>
-            <div className="field">
-              <label>Heures actuelles</label>
-              <input
-                type="number"
-                step="0.01"
-                value={editingEquipment.currentHours}
-                onChange={(e) =>
-                  setEditingEquipment({
-                    ...editingEquipment,
-                    currentHours: Number(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label>Moyenne mensuelle (h/mois)</label>
-              <input
-                type="number"
-                step="1"
-                value={editingEquipment.monthlyAvgHours}
-                onChange={(e) =>
-                  setEditingEquipment({
-                    ...editingEquipment,
-                    monthlyAvgHours: Number(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label>Heures dernière révision majeure</label>
-              <input
-                type="number"
-                step="1"
-                value={editingEquipment.lastMajorHours}
-                onChange={(e) =>
-                  setEditingEquipment({
-                    ...editingEquipment,
-                    lastMajorHours: Number(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label>Date dernière maintenance</label>
-              <input
-                type="text"
-                value={editingEquipment.lastMaintenanceDate ?? ''}
-                onChange={(e) =>
-                  setEditingEquipment({
-                    ...editingEquipment,
-                    lastMaintenanceDate: e.target.value,
-                  })
-                }
-                placeholder="Ex: 15/05/2022 ou Mi-nov. 2026"
-              />
-            </div>
-            <div className="field">
-              <label>Paliers de maintenance configurables (Cycle)</label>
-              <TierConfigurator
-                equipment={editingEquipment}
-                tiers={getEffectiveMaintenanceTiers(editingEquipment)}
-                onChange={(sortedTiers) =>
-                  setEditingEquipment({
-                    ...editingEquipment,
-                    maintenanceTiers: sortedTiers,
-                    minorIntervalHours:
-                      sortedTiers.find((t) => t.tierType === 'MINOR')?.intervalHours ??
-                      editingEquipment.minorIntervalHours,
-                    intermediateIntervalHours:
-                      sortedTiers.find((t) => t.tierType === 'INTERMEDIATE')
-                        ?.intervalHours ?? editingEquipment.intermediateIntervalHours,
-                    majorIntervalHours:
-                      sortedTiers.find((t) => t.tierType === 'MAJOR')?.intervalHours ??
-                      editingEquipment.majorIntervalHours,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label>Défaut</label>
-              <input
-                type="text"
-                value={editingEquipment.defectText}
-                onChange={(e) =>
-                  setEditingEquipment({
-                    ...editingEquipment,
-                    defectText: e.target.value,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label>Solution / Action</label>
-              <input
-                type="text"
-                value={editingEquipment.solutionText}
-                onChange={(e) =>
-                  setEditingEquipment({
-                    ...editingEquipment,
-                    solutionText: e.target.value,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label>Observation</label>
-              <input
-                type="text"
-                value={editingEquipment.observationText}
-                onChange={(e) =>
-                  setEditingEquipment({
-                    ...editingEquipment,
-                    observationText: e.target.value,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label>Référence commande liée (DA / LC)</label>
-              <input
-                type="text"
-                value={editingEquipment.linkedOrderRef}
-                onChange={(e) =>
-                  setEditingEquipment({
-                    ...editingEquipment,
-                    linkedOrderRef: e.target.value,
-                  })
-                }
-              />
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, margin: '10px 0', fontSize: 13 }}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={editingEquipment.hasHourCounter}
-                  onChange={(e) =>
+            <div className="modal-body">
+              <div className="modal-grid-2">
+                <div className="field">
+                  <label>Code</label>
+                  <input
+                    type="text"
+                    value={editingEquipment.code}
+                    onChange={(e) =>
+                      setEditingEquipment({ ...editingEquipment, code: e.target.value })
+                    }
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label>Nom</label>
+                  <input
+                    type="text"
+                    value={editingEquipment.name}
+                    onChange={(e) =>
+                      setEditingEquipment({ ...editingEquipment, name: e.target.value })
+                    }
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label>Statut</label>
+                  <select
+                    value={editingEquipment.status}
+                    onChange={(e) =>
+                      setEditingEquipment({
+                        ...editingEquipment,
+                        status: e.target.value as EquipmentStatus,
+                      })
+                    }
+                  >
+                    {(Object.keys(EQUIPMENT_STATUS_LABELS) as EquipmentStatus[]).map(
+                      (s) => (
+                        <option key={s} value={s}>
+                          {EQUIPMENT_STATUS_LABELS[s]}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Catégorie</label>
+                  <select
+                    value={editingEquipment.category}
+                    onChange={(e) =>
+                      setEditingEquipment({
+                        ...editingEquipment,
+                        category: e.target.value as EquipmentCategory,
+                      })
+                    }
+                  >
+                    {(Object.keys(EQUIPMENT_CATEGORY_LABELS) as EquipmentCategory[]).map(
+                      (c) => (
+                        <option key={c} value={c}>
+                          {EQUIPMENT_CATEGORY_LABELS[c]}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Heures actuelles</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={editingEquipment.currentHours}
+                    onChange={(e) =>
+                      setEditingEquipment({
+                        ...editingEquipment,
+                        currentHours: Number(e.target.value) || 0,
+                      })
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label>Moyenne mensuelle (h/mois)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    value={editingEquipment.monthlyAvgHours}
+                    onChange={(e) =>
+                      setEditingEquipment({
+                        ...editingEquipment,
+                        monthlyAvgHours: Number(e.target.value) || 0,
+                      })
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label>Heures dernière révision majeure</label>
+                  <input
+                    type="number"
+                    step="1"
+                    value={editingEquipment.lastMajorHours}
+                    onChange={(e) =>
+                      setEditingEquipment({
+                        ...editingEquipment,
+                        lastMajorHours: Number(e.target.value) || 0,
+                      })
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label>Date dernière maintenance</label>
+                  <input
+                    type="text"
+                    value={editingEquipment.lastMaintenanceDate ?? ''}
+                    onChange={(e) =>
+                      setEditingEquipment({
+                        ...editingEquipment,
+                        lastMaintenanceDate: e.target.value,
+                      })
+                    }
+                    placeholder="Ex: 15/05/2022 ou Mi-nov. 2026"
+                  />
+                </div>
+              </div>
+              <div className="field">
+                <label>Paliers de maintenance configurables (Cycle)</label>
+                <TierConfigurator
+                  equipment={editingEquipment}
+                  tiers={getEffectiveMaintenanceTiers(editingEquipment)}
+                  onChange={(sortedTiers) =>
                     setEditingEquipment({
                       ...editingEquipment,
-                      hasHourCounter: e.target.checked,
+                      maintenanceTiers: sortedTiers,
+                      minorIntervalHours:
+                        sortedTiers.find((t) => t.tierType === 'MINOR')?.intervalHours ??
+                        editingEquipment.minorIntervalHours,
+                      intermediateIntervalHours:
+                        sortedTiers.find((t) => t.tierType === 'INTERMEDIATE')
+                          ?.intervalHours ?? editingEquipment.intermediateIntervalHours,
+                      majorIntervalHours:
+                        sortedTiers.find((t) => t.tierType === 'MAJOR')?.intervalHours ??
+                        editingEquipment.majorIntervalHours,
                     })
                   }
-                />{' '}
-                Compteur horaire
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={editingEquipment.fixedCounter}
-                  onChange={(e) =>
-                    setEditingEquipment({
-                      ...editingEquipment,
-                      fixedCounter: e.target.checked,
-                    })
-                  }
-                />{' '}
-                Compteur fixe
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={editingEquipment.includeInPlanning}
-                  onChange={(e) =>
-                    setEditingEquipment({
-                      ...editingEquipment,
-                      includeInPlanning: e.target.checked,
-                    })
-                  }
-                />{' '}
-                Inclure dans le planning Gantt
-              </label>
+                />
+              </div>
+              <div className="modal-grid-2">
+                <div className="field">
+                  <label>Défaut</label>
+                  <input
+                    type="text"
+                    value={editingEquipment.defectText}
+                    onChange={(e) =>
+                      setEditingEquipment({
+                        ...editingEquipment,
+                        defectText: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label>Référence commande liée (DA / LC)</label>
+                  <input
+                    type="text"
+                    value={editingEquipment.linkedOrderRef}
+                    onChange={(e) =>
+                      setEditingEquipment({
+                        ...editingEquipment,
+                        linkedOrderRef: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+              </div>
+              <div className="modal-grid-2">
+                <div className="field">
+                  <label>Solution / Action</label>
+                  <textarea
+                    rows={2}
+                    value={editingEquipment.solutionText}
+                    onChange={(e) =>
+                      setEditingEquipment({
+                        ...editingEquipment,
+                        solutionText: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label>Observation</label>
+                  <textarea
+                    rows={2}
+                    value={editingEquipment.observationText}
+                    onChange={(e) =>
+                      setEditingEquipment({
+                        ...editingEquipment,
+                        observationText: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, margin: '6px 0', fontSize: 13 }}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={editingEquipment.hasHourCounter}
+                    onChange={(e) =>
+                      setEditingEquipment({
+                        ...editingEquipment,
+                        hasHourCounter: e.target.checked,
+                      })
+                    }
+                  />{' '}
+                  Compteur horaire
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={editingEquipment.fixedCounter}
+                    onChange={(e) =>
+                      setEditingEquipment({
+                        ...editingEquipment,
+                        fixedCounter: e.target.checked,
+                      })
+                    }
+                  />{' '}
+                  Compteur fixe
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={editingEquipment.includeInPlanning}
+                    onChange={(e) =>
+                      setEditingEquipment({
+                        ...editingEquipment,
+                        includeInPlanning: e.target.checked,
+                      })
+                    }
+                  />{' '}
+                  Inclure dans le planning Gantt
+                </label>
+              </div>
             </div>
-            <div className="modal-actions">
+            <div className="modal-footer">
               <button
                 type="button"
                 className="btn btn-ghost"

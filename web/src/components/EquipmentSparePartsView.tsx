@@ -280,18 +280,37 @@ export function EquipmentSparePartsView({
   };
 
   return (
-    <div className="space-y-4">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Barre de contexte équipement */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <Wrench className="w-5 h-5 text-teal-600 dark:text-teal-400" />
+      <div
+        className="card"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          marginBottom: 0,
+        }}
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Wrench size={18} color="#2dd4bf" />
             <select
               value={familyId}
               onChange={(e) =>
                 setFamilyId(e.target.value as EquipmentNomenclatureFamilyId)
               }
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-slate-900 dark:text-slate-100"
+              style={{
+                minHeight: 38,
+                padding: '8px 11px',
+                borderRadius: 8,
+                border: '1px solid var(--border)',
+                background: 'var(--bg)',
+                color: 'var(--text)',
+                fontSize: 13.5,
+                fontWeight: 600,
+              }}
             >
               {EQUIPMENT_NOMENCLATURE_PROFILES.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -300,130 +319,126 @@ export function EquipmentSparePartsView({
               ))}
             </select>
           </div>
-
-          <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setUnitsMode(1)}
-              className={`px-3 py-1.5 text-xs font-semibold transition-colors ${
-                unitsMode === 1
-                  ? 'bg-teal-600 text-white'
-                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
-              }`}
-            >
-              1 GTG ({profile.cylinders} cyl.)
-            </button>
-            <button
-              type="button"
-              onClick={() => setUnitsMode(4)}
-              className={`px-3 py-1.5 text-xs font-semibold transition-colors ${
-                unitsMode === 4
-                  ? 'bg-teal-600 text-white'
-                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
-              }`}
-            >
-              Parc {profile.fleetUnits} GTG ({profile.cylinders * profile.fleetUnits} cyl.)
-            </button>
-          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
           <input
             ref={fileInputRef}
             type="file"
             accept=".xlsx,.xls,.csv"
-            className="hidden"
+            style={{ display: 'none' }}
             onChange={handleFileChange}
           />
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-sm"
+            className="btn btn-primary"
           >
-            <Upload className="w-4 h-4" />
+            <Upload size={15} />
             Importer Excel (Nomenclature)
           </button>
           <button
             type="button"
             onClick={handleRelinkAll}
             disabled={familyParts.length === 0 || storeParts.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 disabled:opacity-50"
+            className="btn btn-ghost"
+            style={{
+              border: '1px solid var(--border)',
+              opacity: familyParts.length === 0 || storeParts.length === 0 ? 0.5 : 1,
+            }}
           >
-            <RefreshCw className="w-4 h-4" />
+            <RefreshCw size={15} />
             Re-lier au magasin
           </button>
           <button
             type="button"
             onClick={openNewPartModal}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            className="btn btn-ghost"
+            style={{ border: '1px solid var(--border)' }}
           >
-            <Plus className="w-4 h-4" />
+            <Plus size={15} />
             Ajouter une pièce
           </button>
         </div>
       </div>
 
       {importError && (
-        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
+        <div
+          className="card"
+          style={{
+            borderColor: 'var(--red)',
+            background: 'var(--red-soft)',
+            color: 'var(--red)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            marginBottom: 0,
+            fontSize: 13,
+          }}
+        >
+          <AlertTriangle size={16} />
           <span>{importError}</span>
         </div>
       )}
 
       {/* Cartes KPI */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Références Nomenclature
-          </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
-            {kpis.total}
-          </div>
-          <div className="text-xs text-slate-500 mt-0.5">{profile.label}</div>
+      <div className="kpi-grid" style={{ marginBottom: 0 }}>
+        <div className="kpi-card">
+          <div className="kpi-label">Références Nomenclature</div>
+          <div className="kpi-value">{kpis.total.toLocaleString('fr-FR')}</div>
+          <div className="kpi-sub">{profile.label}</div>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Liées au Magasin
+        <div className="kpi-card">
+          <div className="kpi-label">Liées au Magasin</div>
+          <div className="kpi-value" style={{ color: 'var(--green)' }}>
+            {kpis.linked.toLocaleString('fr-FR')}
           </div>
-          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-            {kpis.linked}
-          </div>
-          <div className="text-xs text-slate-500 mt-0.5">
+          <div className="kpi-sub">
             {kpis.total > 0
               ? `${Math.round((kpis.linked / kpis.total) * 100)}% du catalogue`
               : 'Stock temps réel'}
           </div>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Sans Code Article
+        <div className="kpi-card">
+          <div className="kpi-label">Sans Code Article</div>
+          <div className="kpi-value" style={{ color: 'var(--accent)' }}>
+            {kpis.unmatched.toLocaleString('fr-FR')}
           </div>
-          <div className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">
-            {kpis.unmatched}
-          </div>
-          <div className="text-xs text-slate-500 mt-0.5">
-            Code laissé vide (liaison manuelle)
-          </div>
+          <div className="kpi-sub">Code laissé vide (liaison manuelle)</div>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Rupture / Sous-couverture
+        <div className="kpi-card">
+          <div className="kpi-label">Rupture / Sous-couverture</div>
+          <div className="kpi-value" style={{ color: 'var(--red)' }}>
+            {kpis.rupture.toLocaleString('fr-FR')}
           </div>
-          <div className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1">
-            {kpis.rupture}
-          </div>
-          <div className="text-xs text-slate-500 mt-0.5">
-            Stock dispo &lt; besoin ({unitsMode} GTG)
-          </div>
+          <div className="kpi-sub warn">Stock dispo &lt; besoin ({unitsMode} GTG)</div>
         </div>
       </div>
 
       {/* Filtres et Tableau */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 flex-1">
-            <div className="relative flex-1 min-w-[240px] max-w-md">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      <div className="card" style={{ marginBottom: 0 }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            marginBottom: 12,
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, flex: 1 }}>
+            <div style={{ position: 'relative', flex: '1 1 240px', maxWidth: 380 }}>
+              <Search
+                size={15}
+                style={{
+                  position: 'absolute',
+                  left: 10,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: 'var(--text-muted)',
+                }}
+              />
               <input
                 type="text"
                 value={query}
@@ -432,7 +447,16 @@ export function EquipmentSparePartsView({
                   setPage(1);
                 }}
                 placeholder="Rechercher réf. (L51000-106), désignation, code article..."
-                className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
+                style={{
+                  width: '100%',
+                  minHeight: 38,
+                  padding: '8px 11px 8px 32px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg)',
+                  color: 'var(--text)',
+                  fontSize: 13,
+                }}
               />
             </div>
 
@@ -442,7 +466,15 @@ export function EquipmentSparePartsView({
                 setFilters((f) => ({ ...f, sectionNo: e.target.value }));
                 setPage(1);
               }}
-              className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200"
+              style={{
+                minHeight: 38,
+                padding: '8px 11px',
+                borderRadius: 8,
+                border: '1px solid var(--border)',
+                background: 'var(--bg)',
+                color: 'var(--text)',
+                fontSize: 13,
+              }}
             >
               <option value="">Toutes les sections</option>
               {sections.map((sec) => (
@@ -461,7 +493,15 @@ export function EquipmentSparePartsView({
                 }));
                 setPage(1);
               }}
-              className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200"
+              style={{
+                minHeight: 38,
+                padding: '8px 11px',
+                borderRadius: 8,
+                border: '1px solid var(--border)',
+                background: 'var(--bg)',
+                color: 'var(--text)',
+                fontSize: 13,
+              }}
             >
               <option value="ALL">Tous les statuts</option>
               <option value="LINKED">Liés au magasin</option>
@@ -471,7 +511,7 @@ export function EquipmentSparePartsView({
             </select>
           </div>
 
-          <div className="text-xs text-slate-500 dark:text-slate-400">
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
             {filteredParts.length} ligne(s) affichée(s)
           </div>
         </div>
@@ -491,12 +531,12 @@ export function EquipmentSparePartsView({
                   <th className="py-2.5 px-2">Section / Sous-système</th>
                   <th className="py-2.5 px-2">Désignation</th>
                   <th className="py-2.5 px-2">Base</th>
-                  <th className="py-2.5 px-2">
-                    {unitsMode === 1 ? 'Qté (1 GTG)' : `Besoin (${unitsMode} GTG)`}
-                  </th>
+                  <th className="py-2.5 px-2">Qté installée</th>
+                  <th className="py-2.5 px-2">Parc {profile.fleetUnits} GTG</th>
                   <th className="py-2.5 px-2">Code Article Magasin</th>
                   <th className="py-2.5 px-2">Stock Dispo</th>
                   <th className="py-2.5 px-2">En DA / Cmd</th>
+                  <th className="py-2.5 px-2">À commander</th>
                   <th className="py-2.5 px-2">Statut</th>
                   <th className="py-2.5 px-2 text-right">Actions</th>
                 </tr>
@@ -506,11 +546,15 @@ export function EquipmentSparePartsView({
                   const storePart = part.code_article
                     ? storeMap.get(part.code_article.trim().toUpperCase())
                     : undefined;
+                  const qtyInstalled = computeFleetQty(part, profile.cylinders, 1);
                   const needed = computeFleetQty(
                     part,
                     profile.cylinders,
-                    unitsMode
+                    profile.fleetUnits
                   );
+                  const toOrder = storePart
+                    ? Math.max(0, needed - storePart.qte_dispo - storePart.en_commande)
+                    : needed;
 
                   let statusBadge = (
                     <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-semibold">
@@ -569,6 +613,9 @@ export function EquipmentSparePartsView({
                         </span>
                       </td>
                       <td className="py-2 px-2 font-bold text-slate-900 dark:text-slate-100">
+                        {qtyInstalled}
+                      </td>
+                      <td className="py-2 px-2 font-bold text-slate-900 dark:text-slate-100">
                         {needed}
                       </td>
                       <td className="py-2 px-2 whitespace-nowrap">
@@ -610,6 +657,12 @@ export function EquipmentSparePartsView({
                         {storePart
                           ? `${storePart.en_da} DA / ${storePart.en_commande} Cmd`
                           : '—'}
+                      </td>
+                      <td
+                        className="py-2 px-2 font-bold whitespace-nowrap"
+                        style={{ color: toOrder > 0 ? 'var(--red)' : 'var(--green)' }}
+                      >
+                        {toOrder}
                       </td>
                       <td className="py-2 px-2 whitespace-nowrap">
                         {statusBadge}
@@ -739,8 +792,8 @@ export function EquipmentSparePartsView({
 
       {/* Modale Liaison Manuelle Magasin */}
       {linkingPart && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-xl w-full p-5 space-y-3 shadow-xl">
+        <div className="modal-backdrop">
+          <div className="modal">
             <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
               Lier au catalogue magasin
             </h3>
@@ -806,52 +859,59 @@ export function EquipmentSparePartsView({
 
       {/* Modale Ajout / Édition manuelle */}
       {editingPart && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div className="modal-backdrop">
           <form
             onSubmit={saveEditingPart}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-lg w-full p-5 space-y-3 shadow-xl"
+            className="modal modal-wide"
           >
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              {isNewPart ? 'Ajouter une pièce' : 'Modifier la pièce'}
-            </h3>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div>
-                <label className="block text-slate-500 mb-1">Section No.</label>
+            <div className="modal-header">
+              <h3>{isNewPart ? 'Ajouter une pièce' : 'Modifier la pièce'}</h3>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ padding: '4px 10px', fontSize: 16, lineHeight: 1 }}
+                onClick={() => setEditingPart(null)}
+                aria-label="Fermer"
+              >
+                ×
+              </button>
+            </div>
+            <div className="modal-body">
+              <div className="modal-grid-2">
+                <div className="field">
+                  <label>Section No.</label>
+                  <input
+                    type="text"
+                    value={editingPart.sectionNo}
+                    onChange={(e) =>
+                      setEditingPart({ ...editingPart, sectionNo: e.target.value })
+                    }
+                    placeholder="L51000"
+                  />
+                </div>
+                <div className="field">
+                  <label>Item No.</label>
+                  <input
+                    type="text"
+                    value={editingPart.itemNo}
+                    onChange={(e) =>
+                      setEditingPart({ ...editingPart, itemNo: e.target.value })
+                    }
+                    placeholder="106"
+                  />
+                </div>
+              </div>
+              <div className="field">
+                <label>Désignation *</label>
                 <input
                   type="text"
-                  value={editingPart.sectionNo}
+                  required
+                  value={editingPart.designation}
                   onChange={(e) =>
-                    setEditingPart({ ...editingPart, sectionNo: e.target.value })
+                    setEditingPart({ ...editingPart, designation: e.target.value })
                   }
-                  placeholder="L51000"
-                  className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
                 />
               </div>
-              <div>
-                <label className="block text-slate-500 mb-1">Item No.</label>
-                <input
-                  type="text"
-                  value={editingPart.itemNo}
-                  onChange={(e) =>
-                    setEditingPart({ ...editingPart, itemNo: e.target.value })
-                  }
-                  placeholder="106"
-                  className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
-                />
-              </div>
-            </div>
-            <div className="text-xs">
-              <label className="block text-slate-500 mb-1">Désignation *</label>
-              <input
-                type="text"
-                required
-                value={editingPart.designation}
-                onChange={(e) =>
-                  setEditingPart({ ...editingPart, designation: e.target.value })
-                }
-                className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
-              />
-            </div>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div>
                 <label className="block text-slate-500 mb-1">Base Qté</label>
@@ -885,17 +945,18 @@ export function EquipmentSparePartsView({
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            </div>
+            <div className="modal-footer">
               <button
                 type="button"
                 onClick={() => setEditingPart(null)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
+                className="btn btn-ghost"
               >
                 Annuler
               </button>
               <button
                 type="submit"
-                className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
+                className="btn btn-primary"
               >
                 Enregistrer
               </button>

@@ -457,33 +457,27 @@ export function SparePartsPage({
       )}
 
       {/* Cartes KPI */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-          gap: 12,
-        }}
-      >
-        <div className="card">
-          <div style={{ fontSize: 12, opacity: 0.7 }}>Total références</div>
-          <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{kpis.total}</div>
+      <div className="kpi-grid" style={{ marginBottom: 14 }}>
+        <div className="kpi-card">
+          <div className="kpi-label">Total références</div>
+          <div className="kpi-value">{kpis.total.toLocaleString('fr-FR')}</div>
         </div>
-        <div className="card">
-          <div style={{ fontSize: 12, opacity: 0.7 }}>Ruptures (Qté dispo = 0)</div>
-          <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: '#dc2626' }}>
-            {kpis.ruptures}
+        <div className="kpi-card">
+          <div className="kpi-label">Ruptures (Qté dispo = 0)</div>
+          <div className="kpi-value" style={{ color: 'var(--red)' }}>
+            {kpis.ruptures.toLocaleString('fr-FR')}
           </div>
         </div>
-        <div className="card">
-          <div style={{ fontSize: 12, opacity: 0.7 }}>Articles en DA</div>
-          <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: '#d97706' }}>
-            {kpis.enDa}
+        <div className="kpi-card">
+          <div className="kpi-label">Articles en DA</div>
+          <div className="kpi-value" style={{ color: 'var(--accent)' }}>
+            {kpis.enDa.toLocaleString('fr-FR')}
           </div>
         </div>
-        <div className="card">
-          <div style={{ fontSize: 12, opacity: 0.7 }}>En commande</div>
-          <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: '#2563eb' }}>
-            {kpis.enCommande}
+        <div className="kpi-card">
+          <div className="kpi-label">En commande</div>
+          <div className="kpi-value" style={{ color: '#60a5fa' }}>
+            {kpis.enCommande.toLocaleString('fr-FR')}
           </div>
         </div>
       </div>

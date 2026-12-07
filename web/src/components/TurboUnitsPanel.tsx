@@ -74,6 +74,15 @@ export const TurboUnitsPanel: React.FC<Props> = ({
             <select
               value={selectedGtgId}
               onChange={(e) => setSelectedGtgId(e.target.value)}
+              style={{
+                minHeight: 38,
+                padding: '8px 11px',
+                borderRadius: 8,
+                border: '1px solid var(--border)',
+                background: 'var(--bg)',
+                color: 'var(--text)',
+                fontSize: 13.5,
+              }}
             >
               {gtgList.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -92,6 +101,15 @@ export const TurboUnitsPanel: React.FC<Props> = ({
               value={newSerial}
               onChange={(e) => setNewSerial(e.target.value)}
               list="turbo-serial-suggestions"
+              style={{
+                minHeight: 38,
+                padding: '8px 11px',
+                borderRadius: 8,
+                border: '1px solid var(--border)',
+                background: 'var(--bg)',
+                color: 'var(--text)',
+                fontSize: 13.5,
+              }}
             />
             <datalist id="turbo-serial-suggestions">
               {units
@@ -163,14 +181,16 @@ export const TurboUnitsPanel: React.FC<Props> = ({
                     <td>
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                         <button
-                          className="btn"
+                          className="btn btn-ghost"
+                          style={{ padding: '6px 10px', fontSize: 12, border: '1px solid var(--border)' }}
                           onClick={() => handleValidateMaintenance(u.id, true, false)}
                           title="Valider la révision 12 000 h (remet à zéro la révision, conserve la cartouche)"
                         >
                           <CheckCircle2 size={14} /> RAZ Révision
                         </button>
                         <button
-                          className="btn"
+                          className="btn btn-ghost"
+                          style={{ padding: '6px 10px', fontSize: 12, border: '1px solid var(--border)' }}
                           onClick={() => handleValidateMaintenance(u.id, true, true)}
                           title="Valider le remplacement de la cartouche 48 000 h"
                         >
