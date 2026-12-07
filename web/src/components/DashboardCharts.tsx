@@ -30,7 +30,6 @@ export const DashboardCharts: React.FC<Props> = ({ data, familyAvailability }) =
       .filter((eq) => eq.hasHourCounter)
       .map((eq) => ({
         code: eq.code,
-        Precedent: Math.round(eq.previousHours ?? 0),
         Actuel: Math.round(eq.currentHours ?? 0),
       }));
   }, [data.equipments]);
@@ -71,8 +70,7 @@ export const DashboardCharts: React.FC<Props> = ({ data, familyAvailability }) =
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip />
                 <Legend />
-                <Bar dataKey="Precedent" name="Heures précédentes" fill="#94a3b8" />
-                <Bar dataKey="Actuel" name="Heures actuelles" fill="#0284c7" />
+                <Bar dataKey="Actuel" name="Heures actuelles" fill="#0284c7" barSize={16} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -85,14 +83,18 @@ export const DashboardCharts: React.FC<Props> = ({ data, familyAvailability }) =
         </h3>
         <div style={{ width: '100%', height: 240 }}>
           <ResponsiveContainer>
-            <BarChart data={availabilityData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+            <BarChart
+              data={availabilityData}
+              layout="vertical"
+              margin={{ top: 8, right: 16, left: 8, bottom: 0 }}
+            >
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-              <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+              <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+              <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11 }} />
               <Tooltip />
               <Legend />
-              <Bar dataKey="EnMarche" name="En marche (M)" stackId="a" fill="#16a34a" />
-              <Bar dataKey="Arret" name="Arrêt / Hors service" stackId="a" fill="#dc2626" />
+              <Bar dataKey="EnMarche" name="En marche (M)" stackId="a" fill="#16a34a" barSize={16} />
+              <Bar dataKey="Arret" name="Arrêt / Hors service" stackId="a" fill="#dc2626" barSize={16} />
             </BarChart>
           </ResponsiveContainer>
         </div>
