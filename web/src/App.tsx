@@ -59,7 +59,14 @@ type Tab = 'dashboard' | 'planning' | 'equipment' | 'spareParts' | 'history' | '
 export function App() {
   const [data, setData] = useState<NocibeStoreData>(() => loadStoreData());
   const [spareParts, setSpareParts] = useState<SparePart[]>([]);
-  const [equipmentSpareParts, setEquipmentSpareParts] = useState<EquipmentSparePart[]>([]);
+  const [equipmentSpareParts, setEquipmentSpareParts] = useState<EquipmentSparePart[]>(() => {
+    try {
+      const raw = localStorage.getItem('nocibe_eq_parts_cache');
+      return raw ? (JSON.parse(raw) as EquipmentSparePart[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [spareSyncProgress, setSpareSyncProgress] = useState<{
     done: number;
     total: number;
@@ -454,6 +461,11 @@ export function App() {
             onUpdateSpareParts={handleUpdateSpareParts}
             onUpdateEquipmentSpareParts={(nextItems) => {
               setEquipmentSpareParts(nextItems);
+              try {
+                localStorage.setItem('nocibe_eq_parts_cache', JSON.stringify(nextItems));
+              } catch {
+                // Ignorer si quota localStorage dépassé
+              }
               void saveEquipmentSparePartsToIdb(nextItems);
               void pushEquipmentSparePartsChunked(nextItems);
             }}
