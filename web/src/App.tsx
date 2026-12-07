@@ -377,7 +377,9 @@ export function App() {
             {syncStatus === 'synced'
               ? '☁️ Synchronisé'
               : syncStatus === 'connecting'
-              ? '⏳ Connexion Cloud...'
+              ? '⏳ Connexion au serveur...'
+              : syncStatus === 'pending'
+              ? '↥ Envoi en attente de confirmation...'
               : syncStatus === 'error'
               ? '⚠️ Synchro erreur (local)'
               : '💾 Mode local'}
