@@ -10,7 +10,12 @@ import {
   Unsubscribe,
 } from 'firebase/firestore';
 import { chunkSpareParts } from '../domain/spareParts';
-import { NocibeStoreData, SparePart, SparePartsMeta } from '../types/nocibe';
+import {
+  EquipmentSparePart,
+  NocibeStoreData,
+  SparePart,
+  SparePartsMeta,
+} from '../types/nocibe';
 
 export type SyncStatus = 'disabled' | 'connecting' | 'synced' | 'error';
 
@@ -195,6 +200,89 @@ export async function loadSparePartsChunked(): Promise<{
     };
   } catch (err) {
     console.error('[sync] échec lecture lots spareParts Firestore', err);
+    return null;
+  }
+}
+
+const EQ_PARTS_META_DOC_ID = 'nocibe_eq_parts_meta';
+
+function chunkEquipmentSpareParts(
+  items: EquipmentSparePart[],
+  maxBytesPerChunk = 300_000
+): EquipmentSparePart[][] {
+  if (items.length === 0) return [];
+  const chunks: EquipmentSparePart[][] = [];
+  let current: EquipmentSparePart[] = [];
+  let currentBytes = 2;
+
+  for (const item of items) {
+    const itemBytes = JSON.stringify(item).length + 1;
+    if (current.length > 0 && currentBytes + itemBytes > maxBytesPerChunk) {
+      chunks.push(current);
+      current = [item];
+      currentBytes = 2 + itemBytes;
+    } else {
+      current.push(item);
+      currentBytes += itemBytes;
+    }
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
+export async function pushEquipmentSparePartsChunked(
+  items: EquipmentSparePart[]
+): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+
+  const cleanItems = JSON.parse(JSON.stringify(items)) as EquipmentSparePart[];
+  const chunks = chunkEquipmentSpareParts(cleanItems, 300_000);
+  const total = chunks.length;
+
+  for (let i = 0; i < total; i++) {
+    const chunkRef = doc(db, COLLECTION_NAME, `nocibe_eq_parts_chunk_${i}`);
+    await setDoc(chunkRef, {
+      index: i,
+      items: chunks[i],
+    });
+  }
+
+  const metaRef = doc(db, COLLECTION_NAME, EQ_PARTS_META_DOC_ID);
+  await setDoc(metaRef, {
+    chunkCount: total,
+    totalItems: cleanItems.length,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function loadEquipmentSparePartsChunked(): Promise<EquipmentSparePart[] | null> {
+  const db = getDb();
+  if (!db) return null;
+
+  try {
+    const metaSnap = await getDoc(doc(db, COLLECTION_NAME, EQ_PARTS_META_DOC_ID));
+    if (!metaSnap.exists()) return null;
+
+    const metaData = metaSnap.data() as { chunkCount?: number };
+    const chunkCount = typeof metaData.chunkCount === 'number' ? metaData.chunkCount : 0;
+    if (chunkCount <= 0) return [];
+
+    const allItems: EquipmentSparePart[] = [];
+    for (let i = 0; i < chunkCount; i++) {
+      const chunkSnap = await getDoc(
+        doc(db, COLLECTION_NAME, `nocibe_eq_parts_chunk_${i}`)
+      );
+      if (chunkSnap.exists()) {
+        const chunkData = chunkSnap.data() as { items?: EquipmentSparePart[] };
+        if (Array.isArray(chunkData.items)) {
+          allItems.push(...chunkData.items);
+        }
+      }
+    }
+    return allItems;
+  } catch (err) {
+    console.error('[sync] échec lecture lots equipmentSpareParts Firestore', err);
     return null;
   }
 }

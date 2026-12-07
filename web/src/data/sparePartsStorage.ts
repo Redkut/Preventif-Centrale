@@ -1,8 +1,9 @@
-import { SparePart } from '../types/nocibe';
+import { EquipmentSparePart, SparePart } from '../types/nocibe';
 
 const DB_NAME = 'nocibe_spare_parts_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'catalog';
+const EQUIPMENT_STORE_NAME = 'equipment_parts';
 const CATALOG_KEY = 'items';
 
 function openSparePartsDb(): Promise<IDBDatabase> {
@@ -16,6 +17,9 @@ function openSparePartsDb(): Promise<IDBDatabase> {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
+      }
+      if (!db.objectStoreNames.contains(EQUIPMENT_STORE_NAME)) {
+        db.createObjectStore(EQUIPMENT_STORE_NAME);
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -47,6 +51,41 @@ export async function saveSparePartsToIdb(items: SparePart[]): Promise<void> {
     await new Promise<void>((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
+      store.put(items, CATALOG_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // Fallback silencieux si IndexedDB indisponible
+  }
+}
+
+export async function loadEquipmentSparePartsFromIdb(): Promise<EquipmentSparePart[]> {
+  try {
+    const db = await openSparePartsDb();
+    return await new Promise<EquipmentSparePart[]>((resolve) => {
+      const tx = db.transaction(EQUIPMENT_STORE_NAME, 'readonly');
+      const store = tx.objectStore(EQUIPMENT_STORE_NAME);
+      const req = store.get(CATALOG_KEY);
+      req.onsuccess = () => {
+        const res = req.result;
+        resolve(Array.isArray(res) ? (res as EquipmentSparePart[]) : []);
+      };
+      req.onerror = () => resolve([]);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function saveEquipmentSparePartsToIdb(
+  items: EquipmentSparePart[]
+): Promise<void> {
+  try {
+    const db = await openSparePartsDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(EQUIPMENT_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(EQUIPMENT_STORE_NAME);
       store.put(items, CATALOG_KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();

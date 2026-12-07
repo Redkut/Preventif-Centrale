@@ -238,3 +238,33 @@ export interface NocibeStoreData {
   spareParts?: SparePart[];
   sparePartsMeta?: SparePartsMeta;
 }
+
+export type EquipmentNomenclatureFamilyId = 'gtg' | 'sdmo' | 'auxiliary' | 'compressor';
+
+export interface EquipmentNomenclatureProfile {
+  id: EquipmentNomenclatureFamilyId;
+  label: string;
+  subtitle: string;
+  cylinders: number;
+  fleetUnits: number;
+}
+
+export type BaseQtyType = 'Eng' | 'Cyl';
+
+export type EquipmentSparePartMatchSource = 'auto-code' | 'auto-desc' | 'manual' | 'unmatched';
+
+export interface EquipmentSparePart {
+  id: string;
+  familyId: EquipmentNomenclatureFamilyId;
+  manufacturerRef: string;
+  sectionNo: string;
+  subsystem: string;
+  itemNo: string;
+  designation: string;
+  baseQtyType: BaseQtyType;
+  baseQty: number;
+  unitWeightKg?: number;
+  notes: string;
+  code_article: string;
+  matchSource?: EquipmentSparePartMatchSource;
+}

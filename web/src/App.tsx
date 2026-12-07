@@ -16,14 +16,18 @@ import {
   saveStoreData,
 } from './data/storage';
 import {
+  loadEquipmentSparePartsChunked,
   loadSparePartsChunked,
+  pushEquipmentSparePartsChunked,
   pushRemoteStore,
   pushSparePartsChunked,
   subscribeToRemoteStore,
   SyncStatus,
 } from './data/firebaseSync';
 import {
+  loadEquipmentSparePartsFromIdb,
   loadSparePartsFromIdb,
+  saveEquipmentSparePartsToIdb,
   saveSparePartsToIdb,
 } from './data/sparePartsStorage';
 import { removeOverride, saveOverride } from './domain/completion';
@@ -41,6 +45,7 @@ import { SparePartsPage } from './pages/SparePartsPage';
 import {
   DefectRecord,
   Equipment,
+  EquipmentSparePart,
   MaintenanceOverride,
   NocibeStoreData,
   PlantProfile,
@@ -54,6 +59,7 @@ type Tab = 'dashboard' | 'planning' | 'equipment' | 'spareParts' | 'history' | '
 export function App() {
   const [data, setData] = useState<NocibeStoreData>(() => loadStoreData());
   const [spareParts, setSpareParts] = useState<SparePart[]>([]);
+  const [equipmentSpareParts, setEquipmentSpareParts] = useState<EquipmentSparePart[]>([]);
   const [spareSyncProgress, setSpareSyncProgress] = useState<{
     done: number;
     total: number;
@@ -84,6 +90,17 @@ export function App() {
       if (!cancelled && remote && remote.items.length > 0) {
         setSpareParts(remote.items);
         void saveSparePartsToIdb(remote.items);
+      }
+    });
+    void loadEquipmentSparePartsFromIdb().then((localEq) => {
+      if (!cancelled && localEq.length > 0) {
+        setEquipmentSpareParts(localEq);
+      }
+    });
+    void loadEquipmentSparePartsChunked().then((remoteEq) => {
+      if (!cancelled && remoteEq && remoteEq.length > 0) {
+        setEquipmentSpareParts(remoteEq);
+        void saveEquipmentSparePartsToIdb(remoteEq);
       }
     });
     return () => {
@@ -429,11 +446,17 @@ export function App() {
         {tab === 'spareParts' && (
           <SparePartsPage
             spareParts={spareParts}
+            equipmentSpareParts={equipmentSpareParts}
             meta={sparePartsMeta}
             syncProgress={spareSyncProgress}
             syncError={spareSyncError}
             onSyncToCloud={() => syncSparePartsToCloud(spareParts, sparePartsMeta)}
             onUpdateSpareParts={handleUpdateSpareParts}
+            onUpdateEquipmentSpareParts={(nextItems) => {
+              setEquipmentSpareParts(nextItems);
+              void saveEquipmentSparePartsToIdb(nextItems);
+              void pushEquipmentSparePartsChunked(nextItems);
+            }}
             onUpdateMeta={handleUpdateSparePartsMeta}
           />
         )}

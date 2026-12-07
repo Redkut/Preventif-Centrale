@@ -26,15 +26,18 @@ import {
   serializeSparePartsJson,
   SparePartColumnFilters,
 } from '../domain/spareParts';
-import { SparePart, SparePartsMeta } from '../types/nocibe';
+import { EquipmentSparePartsView } from '../components/EquipmentSparePartsView';
+import { EquipmentSparePart, SparePart, SparePartsMeta } from '../types/nocibe';
 
 interface Props {
   spareParts: SparePart[];
+  equipmentSpareParts?: EquipmentSparePart[];
   meta?: SparePartsMeta;
   syncProgress?: { done: number; total: number } | null;
   syncError?: string | null;
   onSyncToCloud?: () => void;
   onUpdateSpareParts: (items: SparePart[], nextMeta: SparePartsMeta) => void;
+  onUpdateEquipmentSpareParts?: (items: EquipmentSparePart[]) => void;
   onUpdateMeta: (nextMeta: SparePartsMeta) => void;
 }
 
@@ -44,13 +47,16 @@ const PAGE_SIZE = 100;
 
 export function SparePartsPage({
   spareParts,
+  equipmentSpareParts = [],
   meta = DEFAULT_SPARE_PARTS_META,
   syncProgress = null,
   syncError = null,
   onSyncToCloud,
   onUpdateSpareParts,
+  onUpdateEquipmentSpareParts,
   onUpdateMeta,
 }: Props) {
+  const [subTab, setSubTab] = useState<'global' | 'equipment'>('global');
   const [globalQuery, setGlobalQuery] = useState('');
   const [filters, setFilters] = useState<SparePartColumnFilters>(EMPTY_SPARE_PART_FILTERS);
   const deferredGlobalQuery = useDeferredValue(globalQuery);
@@ -243,6 +249,61 @@ export function SparePartsPage({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Sous-onglets Magasin global / Par Équipement */}
+      <div
+        style={{
+          display: 'flex',
+          gap: 8,
+          borderBottom: '2px solid rgba(148,163,184,0.25)',
+          paddingBottom: 0,
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setSubTab('global')}
+          style={{
+            padding: '10px 16px',
+            border: 'none',
+            background: 'transparent',
+            fontWeight: 600,
+            fontSize: 14,
+            cursor: 'pointer',
+            borderBottom: subTab === 'global' ? '3px solid #0d9488' : '3px solid transparent',
+            color: subTab === 'global' ? '#0d9488' : 'inherit',
+            opacity: subTab === 'global' ? 1 : 0.7,
+            marginBottom: -2,
+          }}
+        >
+          Magasin global ({spareParts.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('equipment')}
+          style={{
+            padding: '10px 16px',
+            border: 'none',
+            background: 'transparent',
+            fontWeight: 600,
+            fontSize: 14,
+            cursor: 'pointer',
+            borderBottom: subTab === 'equipment' ? '3px solid #0d9488' : '3px solid transparent',
+            color: subTab === 'equipment' ? '#0d9488' : 'inherit',
+            opacity: subTab === 'equipment' ? 1 : 0.7,
+            marginBottom: -2,
+          }}
+        >
+          Par Équipement — GTG ({equipmentSpareParts.length})
+        </button>
+      </div>
+
+      {subTab === 'equipment' ? (
+        <EquipmentSparePartsView
+          equipmentSpareParts={equipmentSpareParts}
+          storeParts={spareParts}
+          onUpdateEquipmentSpareParts={onUpdateEquipmentSpareParts ?? (() => {})}
+        />
+      ) : (
+        <>
       {/* En-tête */}
       <div
         style={{
@@ -787,6 +848,8 @@ export function SparePartsPage({
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );
