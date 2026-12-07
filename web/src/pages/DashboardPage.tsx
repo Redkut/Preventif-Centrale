@@ -155,9 +155,17 @@ export const DashboardPage: React.FC<Props> = ({
   const priorityMilestones = useMemo(
     () =>
       milestones
-        .filter((m) => m.urgency === 'OVERDUE' || m.urgency === 'IMMINENT')
+        .filter(
+          (m) =>
+            m.urgency === 'OUT_OF_SERVICE' ||
+            m.urgency === 'OVERDUE' ||
+            m.urgency === 'IMMINENT'
+        )
         .sort((a, b) => {
-          if (a.urgency !== b.urgency) return a.urgency === 'OVERDUE' ? -1 : 1;
+          const priority = (urgency: MilestoneUrgency) =>
+            urgency === 'OUT_OF_SERVICE' ? 0 : urgency === 'OVERDUE' ? 1 : 2;
+          const difference = priority(a.urgency) - priority(b.urgency);
+          if (difference !== 0) return difference;
           return a.remainingHours - b.remainingHours;
         })
         .slice(0, 5),
@@ -265,7 +273,7 @@ export const DashboardPage: React.FC<Props> = ({
         <section>
           <h3 style={{ marginTop: 0 }}>Équipements prioritaires</h3>
           {priorityMilestones.length === 0 ? (
-            <p style={{ marginBottom: 0 }}>Aucun dépassement ou entretien imminent détecté.</p>
+            <p style={{ marginBottom: 0 }}>Aucun équipement hors service, en dépassement ou avec entretien imminent détecté.</p>
           ) : (
             <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13 }}>
               {priorityMilestones.map((m) => (
