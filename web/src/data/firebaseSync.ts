@@ -17,7 +17,7 @@ import {
   SparePartsMeta,
 } from '../types/nocibe';
 
-export type SyncStatus = 'disabled' | 'connecting' | 'synced' | 'error';
+export type SyncStatus = 'disabled' | 'connecting' | 'pending' | 'synced' | 'error';
 
 const COLLECTION_NAME = 'plant_state';
 const DOCUMENT_ID = 'nocibe_main';
@@ -89,7 +89,14 @@ export function subscribeToRemoteStore(
   return onSnapshot(
     ref,
     (snapshot) => {
-      onStatusChange?.('synced');
+      if (snapshot.metadata.hasPendingWrites) {
+        onStatusChange?.('pending');
+      } else if (snapshot.metadata.fromCache) {
+        // Une copie locale du cache n'est pas une confirmation du serveur.
+        onStatusChange?.('connecting');
+      } else {
+        onStatusChange?.('synced');
+      }
       if (!snapshot.exists()) {
         onRemoteMissing?.();
         return;
@@ -105,7 +112,8 @@ export function subscribeToRemoteStore(
     (err) => {
       console.error('[sync] échec lecture Firestore', err);
       onStatusChange?.('error');
-    }
+    },
+    { includeMetadataChanges: true }
   );
 }
 
@@ -117,6 +125,7 @@ export async function pushRemoteStore(
   if (!db) return;
 
   try {
+    onStatusChange?.('pending');
     const ref = doc(db, COLLECTION_NAME, DOCUMENT_ID);
     // Exclure spareParts (stocké en lots séparés pour supporter 10 Mo+)
     const { spareParts: _ignored, ...rest } = data;
