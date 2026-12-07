@@ -3,8 +3,12 @@ import * as XLSX from 'xlsx';
 import {
   computeFleetQty,
   computeQtyPerUnit,
+  computeSurplusQty,
+  EMPTY_EQUIPMENT_SPARE_PART_FILTERS,
+  filterEquipmentSpareParts,
   matchManufacturerRefToStore,
   mergeEquipmentSpareParts,
+  normalizeEquipmentSparePartsBaseQty,
   parseEquipmentNomenclatureWorkbook,
 } from './equipmentSpareParts';
 import { EquipmentSparePart, SparePart } from '../types/nocibe';
@@ -144,5 +148,292 @@ describe('equipmentSpareParts', () => {
     const res = matchManufacturerRefToStore('L99999-999', SAMPLE_STORE);
     expect(res.code_article).toBe('');
     expect(res.matchSource).toBe('unmatched');
+  });
+
+  it('filtre intelligemment par colonne (texte sans accents, base, expressions numériques)', () => {
+    const storeMap = new Map(
+      SAMPLE_STORE.map((s) => [s.code_article.trim().toUpperCase(), s])
+    );
+    const parts: EquipmentSparePart[] = [
+      {
+        id: 'gtg::L15000-120',
+        familyId: 'gtg',
+        manufacturerRef: 'L15000-120',
+        sectionNo: 'L15000',
+        subsystem: 'Cylinder Liner',
+        itemNo: '120',
+        designation: 'Anneau coupe-feu supérieur',
+        baseQtyType: 'Cyl',
+        baseQty: 1,
+        notes: '',
+        code_article: 'L15000-120',
+      },
+      {
+        id: 'gtg::L51000-106',
+        familyId: 'gtg',
+        manufacturerRef: 'L51000-106',
+        sectionNo: 'L51000',
+        subsystem: 'Fuel Injection',
+        itemNo: '106',
+        designation: 'Pompe injection complète',
+        baseQtyType: 'Eng',
+        baseQty: 2,
+        notes: '',
+        code_article: 'MAG-HYU-510106',
+      },
+      {
+        id: 'gtg::L13250-251',
+        familyId: 'gtg',
+        manufacturerRef: 'L13250-251',
+        sectionNo: 'L13250',
+        subsystem: 'Bearings',
+        itemNo: '251',
+        designation: 'Coussinet principal',
+        baseQtyType: 'Eng',
+        baseQty: 10,
+        notes: '',
+        code_article: '',
+      },
+    ];
+
+    // Texte insensible aux accents sur désignation
+    const byDes = filterEquipmentSpareParts(
+      parts,
+      storeMap,
+      '',
+      { ...EMPTY_EQUIPMENT_SPARE_PART_FILTERS, designation: 'superieur' },
+      9,
+      4
+    );
+    expect(byDes.map((p) => p.manufacturerRef)).toEqual(['L15000-120']);
+
+    // Filtre texte sur code_article et manufacturerRef
+    const byCode = filterEquipmentSpareParts(
+      parts,
+      storeMap,
+      '',
+      { ...EMPTY_EQUIPMENT_SPARE_PART_FILTERS, code_article: 'hyu' },
+      9,
+      4
+    );
+    expect(byCode.map((p) => p.manufacturerRef)).toEqual(['L51000-106']);
+
+    // Filtre Base Cyl vs Eng + sectionNo
+    const byBase = filterEquipmentSpareParts(
+      parts,
+      storeMap,
+      '',
+      { ...EMPTY_EQUIPMENT_SPARE_PART_FILTERS, baseQtyType: 'Eng', sectionNo: 'L13250' },
+      9,
+      4
+    );
+    expect(byBase.map((p) => p.manufacturerRef)).toEqual(['L13250-251']);
+
+    // Filtre numérique intelligent sur qte_dispo (>10)
+    const byStock = filterEquipmentSpareParts(
+      parts,
+      storeMap,
+      '',
+      { ...EMPTY_EQUIPMENT_SPARE_PART_FILTERS, qte_dispo: '>10' },
+      9,
+      4
+    );
+    expect(byStock.map((p) => p.manufacturerRef)).toEqual(['L15000-120']);
+
+    // Filtre numérique intelligent sur en_da_cmd (>0)
+    const byCmd = filterEquipmentSpareParts(
+      parts,
+      storeMap,
+      '',
+      { ...EMPTY_EQUIPMENT_SPARE_PART_FILTERS, en_da_cmd: '>0' },
+      9,
+      4
+    );
+    expect(byCmd.map((p) => p.manufacturerRef)).toEqual(['L51000-106']);
+
+    // Filtre numérique intelligent sur fleetQty (10-50) -> Eng*2*4=8, Eng*10*4=40, Cyl*1*9*4=36
+    const byFleet = filterEquipmentSpareParts(
+      parts,
+      storeMap,
+      '',
+      { ...EMPTY_EQUIPMENT_SPARE_PART_FILTERS, fleetQty: '10-50' },
+      9,
+      4
+    );
+    expect(byFleet.map((p) => p.manufacturerRef)).toEqual(['L15000-120', 'L13250-251']);
+
+    // Filtre numérique intelligent sur toOrder (=0) -> L51000-106 (needed 8, dispo 6, cmd 3 => toOrder 0)
+    const byToOrder = filterEquipmentSpareParts(
+      parts,
+      storeMap,
+      '',
+      { ...EMPTY_EQUIPMENT_SPARE_PART_FILTERS, toOrder: '=0' },
+      9,
+      4
+    );
+    expect(byToOrder.map((p) => p.manufacturerRef)).toEqual(['L51000-106']);
+  });
+
+  it('bascule automatiquement Cyl > 9 vers Eng et calcule le surplus', () => {
+    const raw: EquipmentSparePart[] = [
+      {
+        id: 'gtg::L13250-251',
+        familyId: 'gtg',
+        manufacturerRef: 'L13250-251',
+        sectionNo: 'L13250',
+        subsystem: 'Bearings',
+        itemNo: '251',
+        designation: 'Boulon palier',
+        baseQtyType: 'Cyl',
+        baseQty: 20,
+        notes: '',
+        code_article: 'L15000-120',
+      },
+      {
+        id: 'gtg::L15000-120',
+        familyId: 'gtg',
+        manufacturerRef: 'L15000-120',
+        sectionNo: 'L15000',
+        subsystem: 'Liner',
+        itemNo: '120',
+        designation: 'Flame ring',
+        baseQtyType: 'Cyl',
+        baseQty: 2,
+        notes: '',
+        code_article: 'L15000-120',
+      },
+    ];
+
+    const normalized = normalizeEquipmentSparePartsBaseQty(raw, 9);
+    expect(normalized.changed).toBe(true);
+    expect(normalized.items[0].baseQtyType).toBe('Eng');
+    expect(normalized.items[1].baseQtyType).toBe('Cyl');
+
+    const storeMap = new Map(
+      SAMPLE_STORE.map((s) => [s.code_article.trim().toUpperCase(), s])
+    );
+    const surplusPart: EquipmentSparePart = {
+      ...normalized.items[1],
+      baseQty: 1, // 1 * 9 * 4 = 36 needed, mais testons avec 1 GTG (9 needed, 18 dispo -> +9 surplus)
+    };
+    expect(computeSurplusQty(surplusPart, SAMPLE_STORE[0], 9, 1)).toBe(9);
+
+    const filteredSurplus = filterEquipmentSpareParts(
+      [surplusPart],
+      storeMap,
+      '',
+      { ...EMPTY_EQUIPMENT_SPARE_PART_FILTERS, surplus: '>0' },
+      9,
+      1
+    );
+    expect(filteredSurplus).toHaveLength(1);
+  });
+
+  it('supporte les colonnes séparées Q\'ty / Cyl et Q\'ty / Engine à l\'import Excel', () => {
+    const wb = XLSX.utils.book_new();
+    const sheetData = [
+      ['Section No.', 'Section Name', 'Item No.', 'Part No.', 'Description', "Q'ty / Cyl", "Q'ty / Engine"],
+      ['L51000', 'Cylinder Head', '106', 'L51000-106', 'Joint de culasse', 1, ''],
+      ['L22000', 'Lubricating Oil', '014', 'L22000-014', 'Boulon carter', '', 20],
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(sheetData);
+    XLSX.utils.book_append_sheet(wb, ws, 'Nomenclature');
+    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+
+    const res = parseEquipmentNomenclatureWorkbook(buf, 'gtg', SAMPLE_STORE);
+    expect(res.errors).toEqual([]);
+    expect(res.items[0].baseQtyType).toBe('Cyl');
+    expect(res.items[0].baseQty).toBe(1);
+    expect(res.items[1].baseQtyType).toBe('Eng');
+    expect(res.items[1].baseQty).toBe(20);
+  });
+
+  it('matche L13250-251 avec séparateurs variés, multi-candidats et sans faux positif', () => {
+    const storeVariants: SparePart[] = [
+      {
+        code_article: 'MAG-001',
+        famille: 'MOTEUR',
+        entite: 'NOCIBE',
+        unite_stockage: 'EA',
+        qte_dispo: 0,
+        qte_reservee: 0,
+        qte_totale: 0,
+        en_da: 0,
+        en_commande: 0,
+        description: 'COUSSINET L13250 - 251 ANCIEN',
+      },
+      {
+        code_article: 'MAG-002',
+        famille: 'MOTEUR',
+        entite: 'NOCIBE',
+        unite_stockage: 'EA',
+        qte_dispo: 12,
+        qte_reservee: 0,
+        qte_totale: 12,
+        en_da: 0,
+        en_commande: 0,
+        description: 'COUSSINET PALIER L13250-251',
+      },
+      {
+        code_article: 'MAG-003',
+        famille: 'MOTEUR',
+        entite: 'NOCIBE',
+        unite_stockage: 'EA',
+        qte_dispo: 5,
+        qte_reservee: 0,
+        qte_totale: 5,
+        en_da: 0,
+        en_commande: 0,
+        description: 'PIECE L 13250/252',
+      },
+      {
+        code_article: 'MAG-004',
+        famille: 'MOTEUR',
+        entite: 'NOCIBE',
+        unite_stockage: 'EA',
+        qte_dispo: 3,
+        qte_reservee: 0,
+        qte_totale: 3,
+        en_da: 0,
+        en_commande: 0,
+        description: 'PIECE L13250253',
+      },
+      {
+        code_article: 'MAG-005',
+        famille: 'MOTEUR',
+        entite: 'NOCIBE',
+        unite_stockage: 'EA',
+        qte_dispo: 1,
+        qte_reservee: 0,
+        qte_totale: 1,
+        en_da: 0,
+        en_commande: 0,
+        description: 'FAUX POSITIF L13250-2540',
+      },
+    ];
+
+    // Multi-candidats -> choisit MAG-002 (exact + meilleur stock)
+    expect(matchManufacturerRefToStore('L13250-251', storeVariants)).toEqual({
+      code_article: 'MAG-002',
+      matchSource: 'auto-desc',
+    });
+
+    // Espace après L + slash
+    expect(matchManufacturerRefToStore('L13250-252', storeVariants)).toEqual({
+      code_article: 'MAG-003',
+      matchSource: 'auto-desc',
+    });
+
+    // Collé sans séparateur
+    expect(matchManufacturerRefToStore('L13250-253', storeVariants)).toEqual({
+      code_article: 'MAG-004',
+      matchSource: 'auto-desc',
+    });
+
+    // Pas de faux positif sur L13250-2540 quand on cherche L13250-254
+    expect(matchManufacturerRefToStore('L13250-254', storeVariants)).toEqual({
+      code_article: '',
+      matchSource: 'unmatched',
+    });
   });
 });

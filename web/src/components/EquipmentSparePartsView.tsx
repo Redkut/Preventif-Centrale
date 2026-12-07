@@ -1,10 +1,12 @@
-import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDownUp,
   Link2,
   Link2Off,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Trash2,
   Upload,
@@ -12,12 +14,14 @@ import {
 } from 'lucide-react';
 import {
   computeFleetQty,
+  computeSurplusQty,
   EMPTY_EQUIPMENT_SPARE_PART_FILTERS,
   EQUIPMENT_NOMENCLATURE_PROFILES,
   EquipmentSparePartFilters,
   EquipmentSparePartStatusFilter,
   filterEquipmentSpareParts,
   mergeEquipmentSpareParts,
+  normalizeEquipmentSparePartsBaseQty,
   parseEquipmentNomenclatureWorkbook,
   relinkEquipmentPartsWithStore,
   replaceEquipmentSpareParts,
@@ -37,6 +41,31 @@ interface Props {
 
 const PAGE_SIZE = 100;
 
+type EquipmentSortKey =
+  | 'manufacturerRef'
+  | 'sectionNo'
+  | 'designation'
+  | 'baseQtyType'
+  | 'qtyInstalled'
+  | 'fleetQty'
+  | 'code_article'
+  | 'qte_dispo'
+  | 'en_da_cmd'
+  | 'toOrder'
+  | 'surplus';
+
+const filterInputStyle: React.CSSProperties = {
+  width: '100%',
+  minWidth: 72,
+  padding: '4px 6px',
+  fontSize: 11.5,
+  borderRadius: 6,
+  border: '1px solid var(--border-color, #cbd5e1)',
+  background: 'transparent',
+  color: 'inherit',
+  outline: 'none',
+};
+
 export function EquipmentSparePartsView({
   equipmentSpareParts,
   storeParts,
@@ -49,6 +78,9 @@ export function EquipmentSparePartsView({
   const [filters, setFilters] = useState<EquipmentSparePartFilters>(
     EMPTY_EQUIPMENT_SPARE_PART_FILTERS
   );
+  const deferredFilters = useDeferredValue(filters);
+  const [sortKey, setSortKey] = useState<EquipmentSortKey>('manufacturerRef');
+  const [sortAsc, setSortAsc] = useState(true);
   const [page, setPage] = useState(1);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -79,6 +111,30 @@ export function EquipmentSparePartsView({
       EQUIPMENT_NOMENCLATURE_PROFILES[0],
     [familyId]
   );
+
+  useEffect(() => {
+    const { items, changed } = normalizeEquipmentSparePartsBaseQty(
+      equipmentSpareParts,
+      profile.cylinders
+    );
+    if (changed) {
+      onUpdateEquipmentSpareParts(items);
+    }
+  }, [equipmentSpareParts, profile.cylinders, onUpdateEquipmentSpareParts]);
+
+  useEffect(() => {
+    if (storeParts.length === 0 || equipmentSpareParts.length === 0) return;
+    const hasUnmatched = equipmentSpareParts.some((p) => !p.code_article);
+    if (!hasUnmatched) return;
+
+    const updated = relinkEquipmentPartsWithStore(equipmentSpareParts, storeParts);
+    const hasNewLinks = updated.some(
+      (p, idx) => p.code_article !== equipmentSpareParts[idx].code_article
+    );
+    if (hasNewLinks) {
+      onUpdateEquipmentSpareParts(updated);
+    }
+  }, [equipmentSpareParts, storeParts, onUpdateEquipmentSpareParts]);
 
   const familyParts = useMemo(
     () => equipmentSpareParts.filter((p) => p.familyId === familyId),
@@ -133,19 +189,96 @@ export function EquipmentSparePartsView({
         familyParts,
         storeMap,
         deferredQuery,
-        filters,
+        deferredFilters,
         profile.cylinders,
-        unitsMode
+        profile.fleetUnits
       ),
-    [familyParts, storeMap, deferredQuery, filters, profile.cylinders, unitsMode]
+    [familyParts, storeMap, deferredQuery, deferredFilters, profile.cylinders, profile.fleetUnits]
   );
 
-  const totalPages = Math.max(1, Math.ceil(filteredParts.length / PAGE_SIZE));
+  const sortedParts = useMemo(() => {
+    const getSortValue = (part: EquipmentSparePart): string | number => {
+      const storePart = part.code_article
+        ? storeMap.get(part.code_article.trim().toUpperCase())
+        : undefined;
+      const needed = computeFleetQty(part, profile.cylinders, profile.fleetUnits);
+      switch (sortKey) {
+        case 'manufacturerRef':
+          return part.manufacturerRef;
+        case 'sectionNo':
+          return part.sectionNo;
+        case 'designation':
+          return part.designation;
+        case 'baseQtyType':
+          return `${part.baseQtyType}-${part.baseQty}`;
+        case 'qtyInstalled':
+          return computeFleetQty(part, profile.cylinders, 1);
+        case 'fleetQty':
+          return needed;
+        case 'code_article':
+          return part.code_article || '';
+        case 'qte_dispo':
+          return storePart ? storePart.qte_dispo : -1;
+        case 'en_da_cmd':
+          return storePart ? storePart.en_da + storePart.en_commande : -1;
+        case 'toOrder':
+          return storePart
+            ? Math.max(0, needed - storePart.qte_dispo - storePart.en_commande)
+            : needed;
+        case 'surplus':
+          return computeSurplusQty(part, storePart, profile.cylinders, profile.fleetUnits);
+      }
+    };
+
+    const copy = [...filteredParts];
+    copy.sort((a, b) => {
+      const av = getSortValue(a);
+      const bv = getSortValue(b);
+      const cmp =
+        typeof av === 'number' && typeof bv === 'number'
+          ? av - bv
+          : String(av).localeCompare(String(bv), 'fr', { numeric: true });
+      return sortAsc ? cmp : -cmp;
+    });
+    return copy;
+  }, [filteredParts, storeMap, profile.cylinders, profile.fleetUnits, sortKey, sortAsc]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedParts.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const pagedParts = useMemo(() => {
     const start = (currentPage - 1) * PAGE_SIZE;
-    return filteredParts.slice(start, start + PAGE_SIZE);
-  }, [filteredParts, currentPage]);
+    return sortedParts.slice(start, start + PAGE_SIZE);
+  }, [sortedParts, currentPage]);
+
+  const hasActiveFilters =
+    query.trim().length > 0 ||
+    filters.status !== 'ALL' ||
+    Object.entries(filters).some(
+      ([k, v]) => k !== 'status' && typeof v === 'string' && v.trim().length > 0
+    );
+
+  const handleSort = (key: EquipmentSortKey) => {
+    if (sortKey === key) {
+      setSortAsc((prev) => !prev);
+    } else {
+      setSortKey(key);
+      setSortAsc(true);
+    }
+  };
+
+  const updateFilter = <K extends keyof EquipmentSparePartFilters>(
+    key: K,
+    value: EquipmentSparePartFilters[K]
+  ) => {
+    setFilters((prev) => ({ ...prev, [key]: value }));
+    setPage(1);
+  };
+
+  const resetAllFilters = () => {
+    setQuery('');
+    setFilters(EMPTY_EQUIPMENT_SPARE_PART_FILTERS);
+    setPage(1);
+  };
 
   const modalStoreCandidates = useMemo(() => {
     const q = modalSearch.trim().toLowerCase();
@@ -220,6 +353,18 @@ export function EquipmentSparePartsView({
           const des = String(r.designation ?? r.Description ?? '').trim();
           if (!ref && !des) return null;
           const codeArticle = String(r.code_article ?? r['Code Article Magasin'] ?? '').trim();
+          const qtyCyl = Number(r["Q'ty / Cyl"] ?? 0) || 0;
+          const qtyEng = Number(r["Q'ty / Engine"] ?? 0) || 0;
+          const rawType = String(r.baseQtyType ?? '').trim().toLowerCase();
+          const resolvedType: BaseQtyType =
+            rawType.includes('eng') || rawType.includes('moteur')
+              ? 'Eng'
+              : rawType.includes('cyl')
+                ? 'Cyl'
+                : qtyEng > 0 && !(qtyCyl > 0)
+                  ? 'Eng'
+                  : 'Cyl';
+          const resolvedQty = Number(r.baseQty ?? (resolvedType === 'Eng' ? qtyEng : qtyCyl)) || 1;
           return {
             id: String(r.id ?? `${familyId}_${ref || 'item'}_${idx}`),
             familyId,
@@ -228,8 +373,8 @@ export function EquipmentSparePartsView({
             itemNo: String(r.itemNo ?? r['Item No.'] ?? ''),
             manufacturerRef: ref || `REF-${idx + 1}`,
             designation: des || ref,
-            baseQty: Number(r.baseQty ?? r["Q'ty / Cyl"] ?? r["Q'ty / Engine"] ?? 1) || 1,
-            baseQtyType: r.baseQtyType === 'Eng' ? 'Eng' : 'Cyl',
+            baseQty: resolvedQty,
+            baseQtyType: resolvedType,
             code_article: codeArticle,
             matchSource: codeArticle ? 'manual' : 'unmatched',
             subsystem: String(r.subsystem ?? ''),
@@ -238,7 +383,10 @@ export function EquipmentSparePartsView({
         })
         .filter((x): x is EquipmentSparePart => x !== null);
 
-      const relinked = relinkEquipmentPartsWithStore(items, storeParts);
+      const relinked = normalizeEquipmentSparePartsBaseQty(
+        relinkEquipmentPartsWithStore(items, storeParts),
+        profile.cylinders
+      ).items;
       const matched = relinked.filter((p) => Boolean(p.code_article)).length;
       setPendingImport({
         fileName: file.name,
@@ -506,7 +654,7 @@ export function EquipmentSparePartsView({
           }}
         >
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, flex: 1 }}>
-            <div style={{ position: 'relative', flex: '1 1 240px', maxWidth: 380 }}>
+            <div style={{ position: 'relative', flex: '1 1 240px', maxWidth: 420 }}>
               <Search
                 size={15}
                 style={{
@@ -524,7 +672,7 @@ export function EquipmentSparePartsView({
                   setQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Rechercher réf. (L51000-106), désignation, code article..."
+                placeholder="Recherche globale (réf. constructeur, désignation, section, code article...)"
                 style={{
                   width: '100%',
                   minHeight: 38,
@@ -537,60 +685,17 @@ export function EquipmentSparePartsView({
                 }}
               />
             </div>
-
-            <select
-              value={filters.sectionNo}
-              onChange={(e) => {
-                setFilters((f) => ({ ...f, sectionNo: e.target.value }));
-                setPage(1);
-              }}
-              style={{
-                minHeight: 38,
-                padding: '8px 11px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--bg)',
-                color: 'var(--text)',
-                fontSize: 13,
-              }}
-            >
-              <option value="">Toutes les sections</option>
-              {sections.map((sec) => (
-                <option key={sec} value={sec}>
-                  {sec}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={filters.status}
-              onChange={(e) => {
-                setFilters((f) => ({
-                  ...f,
-                  status: e.target.value as EquipmentSparePartStatusFilter,
-                }));
-                setPage(1);
-              }}
-              style={{
-                minHeight: 38,
-                padding: '8px 11px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--bg)',
-                color: 'var(--text)',
-                fontSize: 13,
-              }}
-            >
-              <option value="ALL">Tous les statuts</option>
-              <option value="LINKED">Liés au magasin</option>
-              <option value="UNMATCHED">Sans code article</option>
-              <option value="RUPTURE">Rupture / Sous-couverture</option>
-              <option value="EN_COMMANDE">En DA / En commande</option>
-            </select>
           </div>
 
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-            {filteredParts.length} ligne(s) affichée(s)
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>
+              {sortedParts.length} / {familyParts.length} pièces
+            </span>
+            {hasActiveFilters && (
+              <button type="button" className="btn btn-ghost" onClick={resetAllFilters}>
+                <RotateCcw size={14} /> Réinitialiser filtres
+              </button>
+            )}
           </div>
         </div>
 
@@ -605,22 +710,183 @@ export function EquipmentSparePartsView({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 uppercase text-[11px]">
-                  <th className="py-2.5 px-2">Réf. Constructeur</th>
-                  <th className="py-2.5 px-2">Section / Sous-système</th>
-                  <th className="py-2.5 px-2">Désignation</th>
-                  <th className="py-2.5 px-2">Base</th>
-                  <th className="py-2.5 px-2">Qté installée</th>
-                  <th className="py-2.5 px-2">Parc {profile.fleetUnits} GTG</th>
-                  <th className="py-2.5 px-2">Code Article Magasin</th>
-                  <th className="py-2.5 px-2">Stock Dispo</th>
-                  <th className="py-2.5 px-2">En DA / Cmd</th>
-                  <th className="py-2.5 px-2">À commander</th>
+                  {(
+                    [
+                      ['manufacturerRef', 'Réf. Constructeur'],
+                      ['sectionNo', 'Section / Sous-système'],
+                      ['designation', 'Désignation'],
+                      ['baseQtyType', 'Base'],
+                      ['qtyInstalled', 'Qté installée'],
+                      ['fleetQty', `Parc ${profile.fleetUnits} GTG`],
+                      ['code_article', 'Code Article Magasin'],
+                      ['qte_dispo', 'Stock Dispo'],
+                      ['en_da_cmd', 'En DA / Cmd'],
+                      ['toOrder', 'À commander'],
+                      ['surplus', 'Surplus'],
+                    ] as [EquipmentSortKey, string][]
+                  ).map(([key, label]) => (
+                    <th
+                      key={key}
+                      onClick={() => handleSort(key)}
+                      className="py-2.5 px-2 cursor-pointer select-none whitespace-nowrap"
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        {label}
+                        <ArrowDownUp size={12} style={{ opacity: sortKey === key ? 1 : 0.35 }} />
+                      </span>
+                    </th>
+                  ))}
                   <th className="py-2.5 px-2">Statut</th>
                   <th className="py-2.5 px-2 text-right">Actions</th>
                 </tr>
+                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40">
+                  <th className="py-1.5 px-2">
+                    <input
+                      type="text"
+                      value={filters.manufacturerRef}
+                      onChange={(e) => updateFilter('manufacturerRef', e.target.value)}
+                      placeholder="Ex: L51000"
+                      style={filterInputStyle}
+                    />
+                  </th>
+                  <th className="py-1.5 px-2">
+                    <select
+                      value={filters.sectionNo}
+                      onChange={(e) => updateFilter('sectionNo', e.target.value)}
+                      style={filterInputStyle}
+                    >
+                      <option value="">Toutes ({sections.length})</option>
+                      {sections.map((sec) => (
+                        <option key={sec} value={sec}>
+                          {sec}
+                        </option>
+                      ))}
+                    </select>
+                  </th>
+                  <th className="py-1.5 px-2">
+                    <input
+                      type="text"
+                      value={filters.designation}
+                      onChange={(e) => updateFilter('designation', e.target.value)}
+                      placeholder="Filtrer texte..."
+                      style={{ ...filterInputStyle, minWidth: 150 }}
+                    />
+                  </th>
+                  <th className="py-1.5 px-2">
+                    <select
+                      value={filters.baseQtyType}
+                      onChange={(e) =>
+                        updateFilter('baseQtyType', e.target.value as '' | BaseQtyType)
+                      }
+                      style={filterInputStyle}
+                    >
+                      <option value="">Toutes</option>
+                      <option value="Cyl">Cyl</option>
+                      <option value="Eng">Eng</option>
+                    </select>
+                  </th>
+                  <th className="py-1.5 px-2">
+                    <input
+                      type="text"
+                      value={filters.qtyInstalled}
+                      onChange={(e) => updateFilter('qtyInstalled', e.target.value)}
+                      placeholder=">0, =0, 5-50"
+                      title="Filtre numérique intelligent : =0, >0, >=10, <5, ou intervalle 10-50"
+                      style={{ ...filterInputStyle, textAlign: 'right', minWidth: 70 }}
+                    />
+                  </th>
+                  <th className="py-1.5 px-2">
+                    <input
+                      type="text"
+                      value={filters.fleetQty}
+                      onChange={(e) => updateFilter('fleetQty', e.target.value)}
+                      placeholder=">0, =0, 5-50"
+                      title="Filtre numérique intelligent : =0, >0, >=10, <5, ou intervalle 10-50"
+                      style={{ ...filterInputStyle, textAlign: 'right', minWidth: 70 }}
+                    />
+                  </th>
+                  <th className="py-1.5 px-2">
+                    <input
+                      type="text"
+                      value={filters.code_article}
+                      onChange={(e) => updateFilter('code_article', e.target.value)}
+                      placeholder="Ex: 00001"
+                      style={filterInputStyle}
+                    />
+                  </th>
+                  <th className="py-1.5 px-2">
+                    <input
+                      type="text"
+                      value={filters.qte_dispo}
+                      onChange={(e) => updateFilter('qte_dispo', e.target.value)}
+                      placeholder=">0, =0, 5-50"
+                      title="Filtre numérique intelligent : =0, >0, >=10, <5, ou intervalle 10-50"
+                      style={{ ...filterInputStyle, textAlign: 'right', minWidth: 70 }}
+                    />
+                  </th>
+                  <th className="py-1.5 px-2">
+                    <input
+                      type="text"
+                      value={filters.en_da_cmd}
+                      onChange={(e) => updateFilter('en_da_cmd', e.target.value)}
+                      placeholder=">0, =0, 5-50"
+                      title="Filtre numérique intelligent : =0, >0, >=10, <5, ou intervalle 10-50"
+                      style={{ ...filterInputStyle, textAlign: 'right', minWidth: 70 }}
+                    />
+                  </th>
+                  <th className="py-1.5 px-2">
+                    <input
+                      type="text"
+                      value={filters.toOrder}
+                      onChange={(e) => updateFilter('toOrder', e.target.value)}
+                      placeholder=">0, =0, 5-50"
+                      title="Filtre numérique intelligent : =0, >0, >=10, <5, ou intervalle 10-50"
+                      style={{ ...filterInputStyle, textAlign: 'right', minWidth: 70 }}
+                    />
+                  </th>
+                  <th className="py-1.5 px-2">
+                    <input
+                      type="text"
+                      value={filters.surplus}
+                      onChange={(e) => updateFilter('surplus', e.target.value)}
+                      placeholder=">0, =0, 5-50"
+                      title="Filtre numérique intelligent : =0, >0, >=10, <5, ou intervalle 10-50"
+                      style={{ ...filterInputStyle, textAlign: 'right', minWidth: 70 }}
+                    />
+                  </th>
+                  <th className="py-1.5 px-2">
+                    <select
+                      value={filters.status}
+                      onChange={(e) =>
+                        updateFilter(
+                          'status',
+                          e.target.value as EquipmentSparePartStatusFilter
+                        )
+                      }
+                      style={filterInputStyle}
+                    >
+                      <option value="ALL">Tous</option>
+                      <option value="LINKED">Liés au magasin</option>
+                      <option value="UNMATCHED">Sans code article</option>
+                      <option value="RUPTURE">Rupture / Sous-couverture</option>
+                      <option value="EN_COMMANDE">En DA / En commande</option>
+                    </select>
+                  </th>
+                  <th className="py-1.5 px-2" />
+                </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {pagedParts.map((part) => {
+                {pagedParts.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={13}
+                      className="py-8 text-center text-sm text-slate-500 dark:text-slate-400"
+                    >
+                      Aucune pièce ne correspond aux filtres actifs.
+                    </td>
+                  </tr>
+                ) : (
+                  pagedParts.map((part) => {
                   const storePart = part.code_article
                     ? storeMap.get(part.code_article.trim().toUpperCase())
                     : undefined;
@@ -633,6 +899,12 @@ export function EquipmentSparePartsView({
                   const toOrder = storePart
                     ? Math.max(0, needed - storePart.qte_dispo - storePart.en_commande)
                     : needed;
+                  const surplus = computeSurplusQty(
+                    part,
+                    storePart,
+                    profile.cylinders,
+                    profile.fleetUnits
+                  );
 
                   let statusBadge = (
                     <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-semibold">
@@ -743,6 +1015,15 @@ export function EquipmentSparePartsView({
                         {toOrder}
                       </td>
                       <td className="py-2 px-2 whitespace-nowrap">
+                        {surplus > 0 ? (
+                          <span className="px-2 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-900/40 text-cyan-700 dark:text-cyan-300 font-bold">
+                            +{surplus}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="py-2 px-2 whitespace-nowrap">
                         {statusBadge}
                       </td>
                       <td className="py-2 px-2 text-right whitespace-nowrap">
@@ -757,7 +1038,8 @@ export function EquipmentSparePartsView({
                       </td>
                     </tr>
                   );
-                })}
+                  })
+                )}
               </tbody>
             </table>
           </div>

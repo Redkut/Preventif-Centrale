@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { matchNumericExpression } from './spareParts';
 import {
   BaseQtyType,
   EquipmentNomenclatureFamilyId,
@@ -26,14 +27,34 @@ export type EquipmentSparePartStatusFilter =
   | 'EN_COMMANDE';
 
 export interface EquipmentSparePartFilters {
+  manufacturerRef: string;
   sectionNo: string;
   subsystem: string;
+  designation: string;
+  baseQtyType: '' | BaseQtyType;
+  qtyInstalled: string;
+  fleetQty: string;
+  code_article: string;
+  qte_dispo: string;
+  en_da_cmd: string;
+  toOrder: string;
+  surplus: string;
   status: EquipmentSparePartStatusFilter;
 }
 
 export const EMPTY_EQUIPMENT_SPARE_PART_FILTERS: EquipmentSparePartFilters = {
+  manufacturerRef: '',
   sectionNo: '',
   subsystem: '',
+  designation: '',
+  baseQtyType: '',
+  qtyInstalled: '',
+  fleetQty: '',
+  code_article: '',
+  qte_dispo: '',
+  en_da_cmd: '',
+  toOrder: '',
+  surplus: '',
   status: 'ALL',
 };
 
@@ -80,6 +101,13 @@ function normalizeCodeKey(value: string): string {
   return value.trim().toUpperCase();
 }
 
+function normalizeSearchString(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
 export function computeQtyPerUnit(part: EquipmentSparePart, cylinders: number): number {
   return part.baseQtyType === 'Cyl' ? part.baseQty * cylinders : part.baseQty;
 }
@@ -92,8 +120,62 @@ export function computeFleetQty(
   return computeQtyPerUnit(part, cylinders) * units;
 }
 
+export function computeSurplusQty(
+  part: EquipmentSparePart,
+  storePart: SparePart | undefined,
+  cylinders: number,
+  units: number
+): number {
+  if (!storePart) return 0;
+  const needed = computeFleetQty(part, cylinders, units);
+  return Math.max(0, storePart.qte_dispo - needed);
+}
+
+export function normalizeEquipmentSparePartsBaseQty(
+  parts: EquipmentSparePart[],
+  maxCylQty = 9
+): { items: EquipmentSparePart[]; changed: boolean } {
+  let changed = false;
+  const items = parts.map((part) => {
+    if (part.baseQtyType === 'Cyl' && part.baseQty > maxCylQty) {
+      changed = true;
+      return { ...part, baseQtyType: 'Eng' as BaseQtyType };
+    }
+    return part;
+  });
+  return { items, changed };
+}
+
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildManufacturerRefRegexes(ref: string): RegExp[] {
+  const targetCode = normalizeCodeKey(ref);
+  if (targetCode.length < 4) return [];
+
+  const structured = targetCode.match(/^([A-Z]+)\s*([0-9]+)[\s\-/_.]+([0-9A-Z]+)$/);
+  if (structured) {
+    const [, prefix, section, item] = structured;
+    return [
+      new RegExp(
+        `(^|[^A-Z0-9])${escapeRegex(prefix)}\\s*${escapeRegex(section)}[\\s\\-/_.]*${escapeRegex(item)}([^A-Z0-9]|$)`,
+        'i'
+      ),
+    ];
+  }
+
+  const variants = Array.from(
+    new Set([
+      targetCode,
+      targetCode.replace(/-/g, ' '),
+      targetCode.replace(/-/g, ''),
+    ])
+  ).filter((v) => v.length >= 4);
+
+  return variants.map(
+    (v) => new RegExp(`(^|[^A-Z0-9])${escapeRegex(v)}([^A-Z0-9]|$)`, 'i')
+  );
 }
 
 export function matchManufacturerRefToStore(
@@ -113,25 +195,38 @@ export function matchManufacturerRefToStore(
     return { code_article: exactCode.code_article, matchSource: 'auto-code' };
   }
 
-  const variants = Array.from(
-    new Set([
-      targetCode,
-      targetCode.replace(/-/g, ' '),
-      targetCode.replace(/-/g, ''),
-    ])
-  ).filter((v) => v.length >= 4);
+  const regexes = buildManufacturerRefRegexes(cleanRef);
+  if (regexes.length === 0) {
+    return { code_article: '', matchSource: 'unmatched' };
+  }
 
-  const regexes = variants.map(
-    (v) => new RegExp(`(^|[^A-Z0-9])${escapeRegex(v)}([^A-Z0-9]|$)`, 'i')
+  const codeMatches = storeParts.filter((s) =>
+    regexes.some((rx) => rx.test(s.code_article || ''))
+  );
+  if (codeMatches.length > 0) {
+    const bestCode = [...codeMatches].sort(
+      (a, b) => b.qte_dispo - a.qte_dispo || b.qte_totale - a.qte_totale
+    )[0];
+    return { code_article: bestCode.code_article, matchSource: 'auto-code' };
+  }
+
+  const descMatches = storeParts.filter((s) =>
+    regexes.some((rx) => rx.test(s.description || ''))
   );
 
-  const matches = storeParts.filter((s) => {
-    const desc = s.description || '';
-    return regexes.some((rx) => rx.test(desc));
-  });
+  if (descMatches.length === 1) {
+    return { code_article: descMatches[0].code_article, matchSource: 'auto-desc' };
+  }
 
-  if (matches.length === 1) {
-    return { code_article: matches[0].code_article, matchSource: 'auto-desc' };
+  if (descMatches.length > 1) {
+    const sorted = [...descMatches].sort((a, b) => {
+      const aExact = normalizeCodeKey(a.description || '').includes(targetCode) ? 1 : 0;
+      const bExact = normalizeCodeKey(b.description || '').includes(targetCode) ? 1 : 0;
+      if (bExact !== aExact) return bExact - aExact;
+      if (b.qte_dispo !== a.qte_dispo) return b.qte_dispo - a.qte_dispo;
+      return b.qte_totale - a.qte_totale;
+    });
+    return { code_article: sorted[0].code_article, matchSource: 'auto-desc' };
   }
 
   return { code_article: '', matchSource: 'unmatched' };
@@ -145,6 +240,8 @@ interface ColumnMap {
   designationIdx: number;
   baseTypeIdx: number;
   baseQtyIdx: number;
+  qtyPerCylIdx: number;
+  qtyPerEngIdx: number;
   weightIdx: number;
   notesIdx: number;
 }
@@ -177,8 +274,22 @@ function detectHeaderRow(rows: unknown[][]): { rowIndex: number; cols: ColumnMap
       const baseTypeIdx = headers.findIndex(
         (h) => h.includes('base qte') || h === 'base'
       );
+      const qtyPerCylIdx = headers.findIndex(
+        (h) =>
+          h.includes("q'ty / cyl") ||
+          h.includes('qty / cyl') ||
+          h.includes('qte / cyl') ||
+          (h.includes('par cyl') && !h.includes('moteur'))
+      );
+      const qtyPerEngIdx = headers.findIndex(
+        (h) =>
+          h.includes("q'ty / engine") ||
+          h.includes('qty / engine') ||
+          h.includes('qte / engine') ||
+          h.includes('par moteur')
+      );
       const baseQtyIdx = headers.findIndex(
-        (h) => h.includes('qte de base') || h.includes('par cyl')
+        (h) => h.includes('qte de base') || (h.includes('par cyl') && h.includes('moteur'))
       );
       const weightIdx = headers.findIndex((h) => h.includes('poids'));
       const notesIdx = headers.findIndex(
@@ -195,6 +306,8 @@ function detectHeaderRow(rows: unknown[][]): { rowIndex: number; cols: ColumnMap
           designationIdx,
           baseTypeIdx,
           baseQtyIdx,
+          qtyPerCylIdx,
+          qtyPerEngIdx,
           weightIdx,
           notesIdx,
         },
@@ -307,9 +420,25 @@ export function parseEquipmentNomenclatureWorkbook(
       cols.subsystemIdx >= 0 ? normalizeText(row[cols.subsystemIdx]) : '';
     const rawBaseType =
       cols.baseTypeIdx >= 0 ? normalizeText(row[cols.baseTypeIdx]).toLowerCase() : '';
-    const baseQtyType: BaseQtyType = rawBaseType.includes('cyl') ? 'Cyl' : 'Eng';
-    const baseQty =
+    let baseQtyType: BaseQtyType = rawBaseType.includes('cyl') ? 'Cyl' : 'Eng';
+    let baseQty =
       cols.baseQtyIdx >= 0 ? normalizeNumber(row[cols.baseQtyIdx], 1) : 1;
+
+    if (cols.qtyPerCylIdx >= 0 || cols.qtyPerEngIdx >= 0) {
+      const qtyCyl = cols.qtyPerCylIdx >= 0 ? normalizeNumber(row[cols.qtyPerCylIdx], 0) : 0;
+      const qtyEng = cols.qtyPerEngIdx >= 0 ? normalizeNumber(row[cols.qtyPerEngIdx], 0) : 0;
+      if (qtyEng > 0 && qtyCyl <= 0) {
+        baseQtyType = 'Eng';
+        baseQty = qtyEng;
+      } else if (qtyCyl > 0) {
+        baseQtyType = 'Cyl';
+        baseQty = qtyCyl;
+      }
+    }
+
+    if (baseQtyType === 'Cyl' && baseQty > 9) {
+      baseQtyType = 'Eng';
+    }
     const rawWeight =
       cols.weightIdx >= 0 ? normalizeText(row[cols.weightIdx]) : '';
     const unitWeightKg = rawWeight ? normalizeNumber(rawWeight, 0) : undefined;
@@ -413,19 +542,62 @@ export function filterEquipmentSpareParts(
   cylinders: number,
   units: number
 ): EquipmentSparePart[] {
-  const q = query.trim().toLowerCase();
+  const q = normalizeSearchString(query.trim());
+  const fRef = normalizeSearchString(filters.manufacturerRef.trim());
+  const fDes = normalizeSearchString(filters.designation.trim());
+  const fCode = normalizeSearchString(filters.code_article.trim());
+
   return parts.filter((part) => {
+    if (fRef && !normalizeSearchString(part.manufacturerRef).includes(fRef)) {
+      return false;
+    }
+    if (
+      fDes &&
+      !normalizeSearchString(`${part.designation} ${part.notes ?? ''}`).includes(fDes)
+    ) {
+      return false;
+    }
+    if (fCode && !normalizeSearchString(part.code_article).includes(fCode)) {
+      return false;
+    }
     if (filters.sectionNo && part.sectionNo !== filters.sectionNo) {
       return false;
     }
     if (filters.subsystem && part.subsystem !== filters.subsystem) {
       return false;
     }
+    if (filters.baseQtyType && part.baseQtyType !== filters.baseQtyType) {
+      return false;
+    }
 
     const storePart = part.code_article
       ? storeMap.get(normalizeCodeKey(part.code_article))
       : undefined;
+    const qtyInstalled = computeFleetQty(part, cylinders, 1);
     const needed = computeFleetQty(part, cylinders, units);
+    const toOrder = storePart
+      ? Math.max(0, needed - storePart.qte_dispo - storePart.en_commande)
+      : needed;
+    const surplus = computeSurplusQty(part, storePart, cylinders, units);
+
+    if (!matchNumericExpression(qtyInstalled, filters.qtyInstalled)) return false;
+    if (!matchNumericExpression(needed, filters.fleetQty)) return false;
+    if (!matchNumericExpression(toOrder, filters.toOrder)) return false;
+    if (!matchNumericExpression(surplus, filters.surplus)) return false;
+
+    if (filters.qte_dispo.trim()) {
+      if (!storePart || !matchNumericExpression(storePart.qte_dispo, filters.qte_dispo)) {
+        return false;
+      }
+    }
+    if (filters.en_da_cmd.trim()) {
+      if (
+        !storePart ||
+        !matchNumericExpression(storePart.en_da + storePart.en_commande, filters.en_da_cmd)
+      ) {
+        return false;
+      }
+    }
 
     if (filters.status === 'LINKED' && !storePart) return false;
     if (filters.status === 'UNMATCHED' && Boolean(part.code_article)) return false;
@@ -440,7 +612,9 @@ export function filterEquipmentSpareParts(
     }
 
     if (q) {
-      const haystack = `${part.manufacturerRef} ${part.sectionNo} ${part.subsystem} ${part.designation} ${part.code_article} ${part.notes}`.toLowerCase();
+      const haystack = normalizeSearchString(
+        `${part.manufacturerRef} ${part.sectionNo} ${part.subsystem} ${part.designation} ${part.code_article} ${part.notes ?? ''}`
+      );
       if (!haystack.includes(q)) return false;
     }
 
