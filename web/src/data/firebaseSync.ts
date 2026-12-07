@@ -178,6 +178,22 @@ export async function loadSparePartsChunked(): Promise<{
       chunkCount?: number;
       lastUpdatedAt?: string | null;
     };
+    const remoteTs = metaData.lastUpdatedAt ?? '';
+    if (remoteTs && typeof localStorage !== 'undefined') {
+      try {
+        if (localStorage.getItem('nocibe_spare_meta_ts') === remoteTs) {
+          const cached = localStorage.getItem('nocibe_spare_cache');
+          if (cached) {
+            return {
+              items: JSON.parse(cached) as SparePart[],
+              lastUpdatedAt: metaData.lastUpdatedAt ?? null,
+            };
+          }
+        }
+      } catch {
+        // Ignorer les erreurs de lecture cache localStorage
+      }
+    }
     const chunkCount = typeof metaData.chunkCount === 'number' ? metaData.chunkCount : 0;
     if (chunkCount <= 0) {
       return { items: [], lastUpdatedAt: metaData.lastUpdatedAt ?? null };
@@ -191,6 +207,15 @@ export async function loadSparePartsChunked(): Promise<{
         if (Array.isArray(chunkData.items)) {
           allItems.push(...chunkData.items);
         }
+      }
+    }
+
+    if (remoteTs && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('nocibe_spare_meta_ts', remoteTs);
+        localStorage.setItem('nocibe_spare_cache', JSON.stringify(allItems));
+      } catch {
+        // Quota localStorage éventuel : ignorer sans bloquer
       }
     }
 
@@ -264,7 +289,20 @@ export async function loadEquipmentSparePartsChunked(): Promise<EquipmentSparePa
     const metaSnap = await getDoc(doc(db, COLLECTION_NAME, EQ_PARTS_META_DOC_ID));
     if (!metaSnap.exists()) return null;
 
-    const metaData = metaSnap.data() as { chunkCount?: number };
+    const metaData = metaSnap.data() as { chunkCount?: number; updatedAt?: string };
+    const remoteTs = metaData.updatedAt ?? '';
+    if (remoteTs && typeof localStorage !== 'undefined') {
+      try {
+        if (localStorage.getItem('nocibe_eq_parts_meta_ts') === remoteTs) {
+          const cached = localStorage.getItem('nocibe_eq_parts_cache');
+          if (cached) {
+            return JSON.parse(cached) as EquipmentSparePart[];
+          }
+        }
+      } catch {
+        // Ignorer les erreurs de lecture cache localStorage
+      }
+    }
     const chunkCount = typeof metaData.chunkCount === 'number' ? metaData.chunkCount : 0;
     if (chunkCount <= 0) return [];
 
@@ -278,6 +316,14 @@ export async function loadEquipmentSparePartsChunked(): Promise<EquipmentSparePa
         if (Array.isArray(chunkData.items)) {
           allItems.push(...chunkData.items);
         }
+      }
+    }
+    if (remoteTs && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('nocibe_eq_parts_meta_ts', remoteTs);
+        localStorage.setItem('nocibe_eq_parts_cache', JSON.stringify(allItems));
+      } catch {
+        // Quota localStorage éventuel : ignorer sans bloquer
       }
     }
     return allItems;
