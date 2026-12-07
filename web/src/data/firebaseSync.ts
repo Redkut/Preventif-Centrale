@@ -88,6 +88,7 @@ export function subscribeToRemoteStore(
 
   return onSnapshot(
     ref,
+    { includeMetadataChanges: true },
     (snapshot) => {
       if (snapshot.metadata.hasPendingWrites) {
         onStatusChange?.('pending');
@@ -112,8 +113,7 @@ export function subscribeToRemoteStore(
     (err) => {
       console.error('[sync] échec lecture Firestore', err);
       onStatusChange?.('error');
-    },
-    { includeMetadataChanges: true }
+    }
   );
 }
 
