@@ -16,6 +16,7 @@ interface FamilyAvailabilityItem {
   label: string;
   runningCount: number;
   stoppedCount: number;
+  standbyCount: number;
   totalCount: number;
 }
 
