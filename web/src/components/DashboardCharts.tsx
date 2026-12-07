@@ -16,6 +16,7 @@ interface FamilyAvailabilityItem {
   label: string;
   runningCount: number;
   stoppedCount: number;
+  standbyCount: number;
   totalCount: number;
 }
 
@@ -41,6 +42,7 @@ export const DashboardCharts: React.FC<Props> = ({ data, familyAvailability }) =
         name: f.label.replace('Groupes ', ''),
         EnMarche: f.runningCount,
         Arret: f.stoppedCount,
+        Surveillance: f.standbyCount,
       }));
   }, [familyAvailability]);
 
@@ -94,7 +96,8 @@ export const DashboardCharts: React.FC<Props> = ({ data, familyAvailability }) =
               <Tooltip />
               <Legend />
               <Bar dataKey="EnMarche" name="En marche (M)" stackId="a" fill="#16a34a" barSize={16} />
-              <Bar dataKey="Arret" name="Arrêt / Hors service" stackId="a" fill="#dc2626" barSize={16} />
+              <Bar dataKey="Arret" name="Arrêt / Hors service (A)" stackId="a" fill="#dc2626" barSize={16} />
+              <Bar dataKey="Surveillance" name="Surveillance (S)" stackId="a" fill="#f59e0b" barSize={16} />
             </BarChart>
           </ResponsiveContainer>
         </div>

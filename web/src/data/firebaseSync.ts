@@ -17,7 +17,7 @@ import {
   SparePartsMeta,
 } from '../types/nocibe';
 
-export type SyncStatus = 'disabled' | 'connecting' | 'synced' | 'error';
+export type SyncStatus = 'disabled' | 'connecting' | 'pending' | 'synced' | 'error';
 
 const COLLECTION_NAME = 'plant_state';
 const DOCUMENT_ID = 'nocibe_main';
@@ -88,13 +88,20 @@ export function subscribeToRemoteStore(
 
   return onSnapshot(
     ref,
+    { includeMetadataChanges: true },
     (snapshot) => {
+      if (snapshot.metadata.hasPendingWrites) {
+        onStatusChange?.('pending');
+        return;
+      }
+      if (snapshot.metadata.fromCache) {
+        // Le cache local ne permet ni de confirmer les données ni de conclure que le document distant manque.
+        onStatusChange?.('connecting');
+        return;
+      }
       onStatusChange?.('synced');
       if (!snapshot.exists()) {
         onRemoteMissing?.();
-        return;
-      }
-      if (snapshot.metadata.hasPendingWrites) {
         return;
       }
       const remote = snapshot.data() as Partial<NocibeStoreData> | undefined;
@@ -117,6 +124,7 @@ export async function pushRemoteStore(
   if (!db) return;
 
   try {
+    onStatusChange?.('pending');
     const ref = doc(db, COLLECTION_NAME, DOCUMENT_ID);
     // Exclure spareParts (stocké en lots séparés pour supporter 10 Mo+)
     const { spareParts: _ignored, ...rest } = data;
