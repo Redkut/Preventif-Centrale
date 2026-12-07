@@ -59,6 +59,17 @@ function parseReadingDate(value: string): Date | null {
   return date;
 }
 
+function getCurrentWeekKey(date = new Date()): string {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+const VERIFIED_WEEK_STORAGE_KEY = 'nocibe_reading_verified_week';
+
 export const DashboardPage: React.FC<Props> = ({
   data,
   onSubmitWeeklyReading,
@@ -66,6 +77,23 @@ export const DashboardPage: React.FC<Props> = ({
   const [showModal, setShowModal] = useState(false);
   const [familyFilter, setFamilyFilter] = useState<'ALL' | EquipmentCategory>('ALL');
   const [urgencyFilter, setUrgencyFilter] = useState<'ALL' | MilestoneUrgency>('ALL');
+  const currentWeekKey = getCurrentWeekKey();
+  const [verifiedWeek, setVerifiedWeek] = useState<string>(() => {
+    try {
+      return localStorage.getItem(VERIFIED_WEEK_STORAGE_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
+
+  const handleMarkWeekVerified = () => {
+    setVerifiedWeek(currentWeekKey);
+    try {
+      localStorage.setItem(VERIFIED_WEEK_STORAGE_KEY, currentWeekKey);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const milestones = useMemo(
     () => computeMilestones(data.equipments, data.profile.lastReadingDate),
@@ -193,7 +221,7 @@ export const DashboardPage: React.FC<Props> = ({
         </div>
       </div>
 
-      {(readingAgeDays === null || readingAgeDays > 7) && (
+      {(readingAgeDays === null || readingAgeDays > 7) && verifiedWeek !== currentWeekKey && (
         <div className="alert-banner-danger" role="alert">
           <div>
             <strong>
@@ -204,14 +232,24 @@ export const DashboardPage: React.FC<Props> = ({
             </strong>{' '}
             <span>Veuillez saisir ou importer le relevé hebdomadaire.</span>
           </div>
-          <button
-            type="button"
-            className="btn btn-accent"
-            style={{ padding: '6px 12px', fontSize: 12.5 }}
-            onClick={() => setShowModal(true)}
-          >
-            <Plus size={14} /> Saisir le relevé
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-accent"
+              style={{ padding: '6px 12px', fontSize: 12.5 }}
+              onClick={() => setShowModal(true)}
+            >
+              <Plus size={14} /> Saisir le relevé
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              style={{ padding: '6px 12px', fontSize: 12.5 }}
+              onClick={handleMarkWeekVerified}
+            >
+              Marquer vérifié cette semaine
+            </button>
+          </div>
         </div>
       )}
 
