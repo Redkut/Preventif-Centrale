@@ -314,11 +314,13 @@ export async function loadEquipmentSparePartsChunked(): Promise<EquipmentSparePa
     const chunkCount = typeof metaData.chunkCount === 'number' ? metaData.chunkCount : 0;
     if (chunkCount <= 0) return [];
 
+    const chunkSnaps = await Promise.all(
+      Array.from({ length: chunkCount }, (_, i) =>
+        getDoc(doc(db, COLLECTION_NAME, `nocibe_eq_parts_chunk_${i}`))
+      )
+    );
     const allItems: EquipmentSparePart[] = [];
-    for (let i = 0; i < chunkCount; i++) {
-      const chunkSnap = await getDoc(
-        doc(db, COLLECTION_NAME, `nocibe_eq_parts_chunk_${i}`)
-      );
+    for (const chunkSnap of chunkSnaps) {
       if (chunkSnap.exists()) {
         const chunkData = chunkSnap.data() as { items?: EquipmentSparePart[] };
         if (Array.isArray(chunkData.items)) {

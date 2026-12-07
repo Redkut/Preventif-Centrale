@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Calendar,
   CalendarClock,
@@ -289,6 +289,17 @@ export function App() {
     setData((prev) => ({ ...prev, sparePartsMeta }));
   };
 
+  const handleUpdateEquipmentSpareParts = useCallback((nextItems: EquipmentSparePart[]) => {
+    setEquipmentSpareParts(nextItems);
+    try {
+      localStorage.setItem('nocibe_eq_parts_cache', JSON.stringify(nextItems));
+    } catch {
+      // Ignorer si quota localStorage dépassé
+    }
+    void saveEquipmentSparePartsToIdb(nextItems);
+    void pushEquipmentSparePartsChunked(nextItems);
+  }, []);
+
   const sparePartsMeta = data.sparePartsMeta ?? DEFAULT_SPARE_PARTS_META;
   const sparePartsUpdateDue = isMonthlyUpdateDue(sparePartsMeta);
 
@@ -474,16 +485,7 @@ export function App() {
             syncError={spareSyncError}
             onSyncToCloud={() => syncSparePartsToCloud(spareParts, sparePartsMeta)}
             onUpdateSpareParts={handleUpdateSpareParts}
-            onUpdateEquipmentSpareParts={(nextItems) => {
-              setEquipmentSpareParts(nextItems);
-              try {
-                localStorage.setItem('nocibe_eq_parts_cache', JSON.stringify(nextItems));
-              } catch {
-                // Ignorer si quota localStorage dépassé
-              }
-              void saveEquipmentSparePartsToIdb(nextItems);
-              void pushEquipmentSparePartsChunked(nextItems);
-            }}
+            onUpdateEquipmentSpareParts={handleUpdateEquipmentSpareParts}
             onUpdateMeta={handleUpdateSparePartsMeta}
           />
         )}

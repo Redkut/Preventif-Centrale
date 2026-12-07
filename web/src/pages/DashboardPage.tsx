@@ -449,12 +449,8 @@ export const DashboardPage: React.FC<Props> = ({
             <tbody>
               {filteredMilestones.map((m) => {
                 const isOutOfService = m.urgency === 'OUT_OF_SERVICE';
-                const isOverdue = m.urgency === 'OVERDUE';
                 return (
-                  <tr
-                    key={m.equipment.id}
-                    className={isOverdue ? 'row-overdue' : undefined}
-                  >
+                  <tr key={m.equipment.id}>
                     <td>
                       <strong>{m.equipment.code}</strong> — {m.equipment.name}
                     </td>

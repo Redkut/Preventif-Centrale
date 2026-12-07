@@ -122,18 +122,29 @@ export function EquipmentSparePartsView({
     }
   }, [equipmentSpareParts, profile.cylinders, onUpdateEquipmentSpareParts]);
 
+  const lastRelinkKeyRef = useRef<string>('');
+
   useEffect(() => {
     if (storeParts.length === 0 || equipmentSpareParts.length === 0) return;
+    const relinkKey = `${equipmentSpareParts.length}:${storeParts.length}`;
+    if (lastRelinkKeyRef.current === relinkKey) return;
     const hasUnmatched = equipmentSpareParts.some((p) => !p.code_article);
-    if (!hasUnmatched) return;
-
-    const updated = relinkEquipmentPartsWithStore(equipmentSpareParts, storeParts);
-    const hasNewLinks = updated.some(
-      (p, idx) => p.code_article !== equipmentSpareParts[idx].code_article
-    );
-    if (hasNewLinks) {
-      onUpdateEquipmentSpareParts(updated);
+    if (!hasUnmatched) {
+      lastRelinkKeyRef.current = relinkKey;
+      return;
     }
+
+    lastRelinkKeyRef.current = relinkKey;
+    const timer = window.setTimeout(() => {
+      const updated = relinkEquipmentPartsWithStore(equipmentSpareParts, storeParts);
+      const hasNewLinks = updated.some(
+        (p, idx) => p.code_article !== equipmentSpareParts[idx].code_article
+      );
+      if (hasNewLinks) {
+        onUpdateEquipmentSpareParts(updated);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [equipmentSpareParts, storeParts, onUpdateEquipmentSpareParts]);
 
   const familyParts = useMemo(

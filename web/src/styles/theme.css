@@ -259,14 +259,6 @@ th {
   font-size: 12px;
 }
 
-tr.row-overdue td {
-  background: rgba(239, 68, 68, 0.07);
-}
-
-[data-theme='dark'] tr.row-overdue td {
-  background: rgba(239, 68, 68, 0.14);
-}
-
 .alert-banner-danger {
   display: flex;
   flex-wrap: wrap;
