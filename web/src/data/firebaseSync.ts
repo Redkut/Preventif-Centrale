@@ -264,7 +264,8 @@ function chunkEquipmentSpareParts(
 }
 
 export async function pushEquipmentSparePartsChunked(
-  items: EquipmentSparePart[]
+  items: EquipmentSparePart[],
+  onProgress?: (done: number, total: number) => void
 ): Promise<void> {
   const db = getDb();
   if (!db) return;
@@ -279,6 +280,7 @@ export async function pushEquipmentSparePartsChunked(
       index: i,
       items: chunks[i],
     });
+    onProgress?.(i + 1, total);
   }
 
   const metaRef = doc(db, COLLECTION_NAME, EQ_PARTS_META_DOC_ID);

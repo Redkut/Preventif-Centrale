@@ -68,6 +68,7 @@ export function App() {
     }
   });
   const [spareSyncProgress, setSpareSyncProgress] = useState<{
+    label: string;
     done: number;
     total: number;
   } | null>(null);
@@ -260,19 +261,44 @@ export function App() {
     metaToSync: SparePartsMeta
   ) => {
     setSpareSyncError(null);
-    setSpareSyncProgress({ done: 0, total: 1 });
+    setSpareSyncProgress({ label: 'Magasin global', done: 0, total: 1 });
     void pushSparePartsChunked(itemsToSync, metaToSync, (done, total) => {
-      setSpareSyncProgress({ done, total });
+      setSpareSyncProgress({ label: 'Magasin global', done, total });
     })
       .catch((err) => {
         console.error('[sync] échec envoi lots spareParts', err);
         setSpareSyncError(
-          `Échec de synchronisation Cloud : ${(err as Error)?.message || 'erreur Firestore'}`
+          `Échec de synchronisation Cloud (Magasin global) : ${(err as Error)?.message || 'erreur Firestore'}`
         );
       })
       .finally(() => {
         setSpareSyncProgress(null);
       });
+  };
+
+  const syncAllSparePartsToCloud = async () => {
+    setSpareSyncError(null);
+    try {
+      if (spareParts.length > 0) {
+        setSpareSyncProgress({ label: 'Magasin global', done: 0, total: 1 });
+        await pushSparePartsChunked(spareParts, sparePartsMeta, (done, total) => {
+          setSpareSyncProgress({ label: 'Magasin global', done, total });
+        });
+      }
+      if (equipmentSpareParts.length > 0) {
+        setSpareSyncProgress({ label: 'Pièces GTG', done: 0, total: 1 });
+        await pushEquipmentSparePartsChunked(equipmentSpareParts, (done, total) => {
+          setSpareSyncProgress({ label: 'Pièces GTG', done, total });
+        });
+      }
+    } catch (err) {
+      console.error('[sync] échec synchronisation Cloud unifiée', err);
+      setSpareSyncError(
+        `Échec de synchronisation Cloud : ${(err as Error)?.message || 'erreur Firestore'}`
+      );
+    } finally {
+      setSpareSyncProgress(null);
+    }
   };
 
   const handleUpdateSpareParts = (
@@ -515,7 +541,7 @@ export function App() {
             meta={sparePartsMeta}
             syncProgress={spareSyncProgress}
             syncError={spareSyncError}
-            onSyncToCloud={() => syncSparePartsToCloud(spareParts, sparePartsMeta)}
+            onSyncToCloud={() => void syncAllSparePartsToCloud()}
             onUpdateSpareParts={handleUpdateSpareParts}
             onUpdateEquipmentSpareParts={handleUpdateEquipmentSpareParts}
             onUpdateMeta={handleUpdateSparePartsMeta}

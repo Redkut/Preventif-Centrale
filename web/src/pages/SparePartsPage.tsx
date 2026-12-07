@@ -33,7 +33,7 @@ interface Props {
   spareParts: SparePart[];
   equipmentSpareParts?: EquipmentSparePart[];
   meta?: SparePartsMeta;
-  syncProgress?: { done: number; total: number } | null;
+  syncProgress?: { label?: string; done: number; total: number } | null;
   syncError?: string | null;
   onSyncToCloud?: () => void;
   onUpdateSpareParts: (items: SparePart[], nextMeta: SparePartsMeta) => void;
@@ -296,6 +296,36 @@ export function SparePartsPage({
         </button>
       </div>
 
+      {syncError && (
+        <div
+          className="card"
+          style={{
+            borderColor: '#ef4444',
+            background: 'rgba(239, 68, 68, 0.08)',
+            color: '#dc2626',
+            fontSize: 13,
+            marginBottom: 0,
+          }}
+        >
+          ⚠️ {syncError}
+        </div>
+      )}
+
+      {syncProgress && (
+        <div
+          className="card"
+          style={{
+            borderColor: '#2563eb',
+            background: 'rgba(37, 99, 235, 0.1)',
+            fontSize: 13,
+            marginBottom: 0,
+          }}
+        >
+          ☁️ Synchronisation Cloud{syncProgress.label ? ` (${syncProgress.label})` : ''} par lots en cours :{' '}
+          {syncProgress.done} / {syncProgress.total} lot(s)...
+        </div>
+      )}
+
       {subTab === 'equipment' ? (
         <EquipmentSparePartsView
           equipmentSpareParts={equipmentSpareParts}
@@ -349,12 +379,12 @@ export function SparePartsPage({
             </button>
           )}
 
-          {spareParts.length > 0 && onSyncToCloud && (
+          {(spareParts.length > 0 || equipmentSpareParts.length > 0) && onSyncToCloud && (
             <button
               className="btn btn-ghost"
               onClick={onSyncToCloud}
               disabled={Boolean(syncProgress)}
-              title="Pousser le catalogue local vers le Cloud pour les autres navigateurs"
+              title="Pousser le Magasin global et les Pièces GTG vers le Cloud pour les autres navigateurs"
             >
               <CloudUpload size={16} /> Synchro Cloud
             </button>
@@ -393,33 +423,6 @@ export function SparePartsPage({
           <button className="btn btn-ghost" onClick={() => setImportError(null)}>
             Fermer
           </button>
-        </div>
-      )}
-
-      {syncError && (
-        <div
-          className="card"
-          style={{
-            borderColor: '#ef4444',
-            background: 'rgba(239, 68, 68, 0.08)',
-            color: '#dc2626',
-            fontSize: 13,
-          }}
-        >
-          ⚠️ {syncError}
-        </div>
-      )}
-
-      {syncProgress && (
-        <div
-          className="card"
-          style={{
-            borderColor: '#2563eb',
-            background: 'rgba(37, 99, 235, 0.1)',
-            fontSize: 13,
-          }}
-        >
-          ☁️ Synchronisation Cloud par lots en cours : {syncProgress.done} / {syncProgress.total} lot(s)...
         </div>
       )}
 
