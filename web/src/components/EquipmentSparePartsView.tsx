@@ -52,6 +52,7 @@ export function EquipmentSparePartsView({
   const [page, setPage] = useState(1);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [pendingImport, setPendingImport] = useState<{
     fileName: string;
@@ -194,6 +195,67 @@ export function EquipmentSparePartsView({
     }
   };
 
+  const handleJsonFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setImportError(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const rawList: unknown[] = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.items)
+          ? parsed.items
+          : [];
+      if (rawList.length === 0) {
+        setImportError('Aucune pièce valide trouvée dans le fichier JSON.');
+        return;
+      }
+      const items: EquipmentSparePart[] = rawList
+        .map((row: unknown, idx: number) => {
+          const r = (row ?? {}) as Record<string, unknown>;
+          const ref = String(r.manufacturerRef ?? r['Part No.'] ?? r.partNo ?? '').trim();
+          const des = String(r.designation ?? r.Description ?? '').trim();
+          if (!ref && !des) return null;
+          const codeArticle = String(r.code_article ?? r['Code Article Magasin'] ?? '').trim();
+          return {
+            id: String(r.id ?? `${familyId}_${ref || 'item'}_${idx}`),
+            familyId,
+            sectionNo: String(r.sectionNo ?? r['Section No.'] ?? ''),
+            sectionName: String(r.sectionName ?? r['Section Name'] ?? ''),
+            itemNo: String(r.itemNo ?? r['Item No.'] ?? ''),
+            manufacturerRef: ref || `REF-${idx + 1}`,
+            designation: des || ref,
+            baseQty: Number(r.baseQty ?? r["Q'ty / Cyl"] ?? r["Q'ty / Engine"] ?? 1) || 1,
+            baseQtyType: r.baseQtyType === 'Eng' ? 'Eng' : 'Cyl',
+            code_article: codeArticle,
+            matchSource: codeArticle ? 'manual' : 'unmatched',
+            subsystem: String(r.subsystem ?? ''),
+            notes: String(r.notes ?? ''),
+          } as EquipmentSparePart;
+        })
+        .filter((x): x is EquipmentSparePart => x !== null);
+
+      const relinked = relinkEquipmentPartsWithStore(items, storeParts);
+      const matched = relinked.filter((p) => Boolean(p.code_article)).length;
+      setPendingImport({
+        fileName: file.name,
+        sheetName: 'JSON',
+        items: relinked,
+        stats: {
+          total: relinked.length,
+          matchedByCode: matched,
+          matchedByDesc: 0,
+          unmatched: relinked.length - matched,
+        },
+      });
+    } catch (err) {
+      setImportError(`Erreur lors de la lecture du JSON : ${(err as Error).message}`);
+    }
+  };
+
   const confirmImport = () => {
     if (!pendingImport) return;
     const next =
@@ -329,6 +391,13 @@ export function EquipmentSparePartsView({
             style={{ display: 'none' }}
             onChange={handleFileChange}
           />
+          <input
+            ref={jsonInputRef}
+            type="file"
+            accept=".json,application/json"
+            style={{ display: 'none' }}
+            onChange={handleJsonFileChange}
+          />
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
@@ -336,6 +405,15 @@ export function EquipmentSparePartsView({
           >
             <Upload size={15} />
             Importer Excel (Nomenclature)
+          </button>
+          <button
+            type="button"
+            onClick={() => jsonInputRef.current?.click()}
+            className="btn btn-ghost"
+            style={{ border: '1px solid var(--border)' }}
+          >
+            <Upload size={15} />
+            Importer JSON
           </button>
           <button
             type="button"
@@ -714,11 +792,20 @@ export function EquipmentSparePartsView({
 
       {/* Modale Aperçu Import Excel */}
       {pendingImport && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-lg w-full p-5 space-y-4 shadow-xl">
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Aperçu de l&apos;import Nomenclature ({profile.label})
-            </h3>
+        <div className="modal-backdrop">
+          <div className="modal">
+            <div className="modal-header" style={{ padding: '0 0 12px', marginBottom: 12 }}>
+              <h3>Aperçu de l&apos;import Nomenclature ({profile.label})</h3>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ padding: '4px 10px', fontSize: 16, lineHeight: 1 }}
+                onClick={() => setPendingImport(null)}
+                aria-label="Fermer"
+              >
+                ×
+              </button>
+            </div>
             <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
               <p>
                 Fichier : <strong>{pendingImport.fileName}</strong>
@@ -770,18 +857,18 @@ export function EquipmentSparePartsView({
               </label>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="modal-actions">
               <button
                 type="button"
                 onClick={() => setPendingImport(null)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
+                className="btn btn-ghost"
               >
                 Annuler
               </button>
               <button
                 type="button"
                 onClick={confirmImport}
-                className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
+                className="btn btn-primary"
               >
                 Confirmer l&apos;import
               </button>
