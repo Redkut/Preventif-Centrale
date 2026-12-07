@@ -29,6 +29,34 @@ interface Props {
   ) => void;
 }
 
+function parseReadingDate(value: string): Date | null {
+  const trimmed = value.trim();
+  const french = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  let year: number;
+  let month: number;
+  let day: number;
+  if (french) {
+    day = Number(french[1]);
+    month = Number(french[2]);
+    year = Number(french[3]);
+  } else if (iso) {
+    year = Number(iso[1]);
+    month = Number(iso[2]);
+    day = Number(iso[3]);
+  } else {
+    return null;
+  }
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) return null;
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
 export const DashboardPage: React.FC<Props> = ({
   data,
   onSubmitWeeklyReading,
@@ -73,6 +101,68 @@ export const DashboardPage: React.FC<Props> = ({
   const openOrdersCount = data.purchaseOrders.filter(
     (o) => o.status !== 'LIVRE' && o.status !== 'ANNULE'
   ).length;
+
+  const readingDate = parseReadingDate(data.profile.lastReadingDate);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const readingAgeDays = readingDate
+    ? Math.floor((today.getTime() - readingDate.getTime()) / 86400000)
+    : null;
+  // Les relevés sont hebdomadaires : 7 jours = vigilance, 14 jours = relevé ancien.
+  const freshnessLabel =
+    readingAgeDays === null
+      ? 'Date invalide ou non renseignée'
+      : readingAgeDays < 0
+      ? 'Date future à vérifier'
+      : readingAgeDays <= 7
+      ? 'À jour'
+      : readingAgeDays <= 14
+      ? 'À surveiller'
+      : 'Relevé ancien';
+
+  const dataIssues = useMemo(() => {
+    const issues: string[] = [];
+    if (readingAgeDays === null || readingAgeDays < 0) {
+      issues.push('La date du dernier relevé est invalide ou située dans le futur.');
+    }
+    const seenCodes = new Set<string>();
+    for (const eq of data.equipments) {
+      const code = typeof eq.code === 'string' ? eq.code.trim() : '';
+      if (!code) issues.push('Un équipement ne possède pas de code.');
+      else {
+        const key = code.toLocaleUpperCase('fr-FR');
+        if (seenCodes.has(key)) issues.push(`Code équipement en doublon : ${code}.`);
+        seenCodes.add(key);
+      }
+      if (typeof eq.name !== 'string' || !eq.name.trim()) {
+        issues.push(`Nom manquant pour l'équipement ${code || eq.id}.`);
+      }
+      if (!['M', 'A', 'S'].includes(eq.status)) {
+        issues.push(`Statut non reconnu pour ${code || eq.id}.`);
+      }
+      if (
+        eq.hasHourCounter &&
+        (typeof eq.currentHours !== 'number' ||
+          !Number.isFinite(eq.currentHours) ||
+          eq.currentHours < 0)
+      ) {
+        issues.push(`Compteur horaire invalide pour ${code || eq.id}.`);
+      }
+    }
+    return issues;
+  }, [data.equipments, readingAgeDays]);
+
+  const priorityMilestones = useMemo(
+    () =>
+      milestones
+        .filter((m) => m.urgency === 'OVERDUE' || m.urgency === 'IMMINENT')
+        .sort((a, b) => {
+          if (a.urgency !== b.urgency) return a.urgency === 'OVERDUE' ? -1 : 1;
+          return a.remainingHours - b.remainingHours;
+        })
+        .slice(0, 5),
+    [milestones]
+  );
 
   const urgencyBadgeClass = (u: string) => {
     if (u === 'OVERDUE' || u === 'OUT_OF_SERVICE') return 'pill red';
@@ -126,9 +216,69 @@ export const DashboardPage: React.FC<Props> = ({
           <div className="kpi-value">{openOrdersCount}</div>
           <div className="kpi-sub">Suivi approvisionnement</div>
         </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Fraîcheur du relevé</div>
+          <div className="kpi-value">
+            {readingAgeDays === null || readingAgeDays < 0 ? 'À vérifier' : `${readingAgeDays} j`}
+          </div>
+          <div className={`kpi-sub ${readingAgeDays === null || readingAgeDays > 7 ? 'warn' : ''}`}>
+            {freshnessLabel}
+          </div>
+        </div>
       </div>
 
       <DashboardCharts data={data} familyAvailability={familyAvailability} />
+
+      <div
+        className="card"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+          gap: 16,
+          marginBottom: 16,
+        }}
+      >
+        <section>
+          <h3 style={{ marginTop: 0 }}>Contrôle de cohérence des données</h3>
+          {dataIssues.length === 0 ? (
+            <p style={{ color: 'var(--success, #16a34a)', marginBottom: 0 }}>
+              Aucune anomalie détectée dans les champs contrôlés.
+            </p>
+          ) : (
+            <>
+              <p style={{ color: 'var(--danger, #dc2626)', marginTop: 0 }}>
+                {dataIssues.length} point(s) à vérifier
+              </p>
+              <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13 }}>
+                {dataIssues.slice(0, 6).map((issue, index) => (
+                  <li key={index}>{issue}</li>
+                ))}
+              </ul>
+              {dataIssues.length > 6 && (
+                <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  Et {dataIssues.length - 6} autre(s) anomalie(s).
+                </p>
+              )}
+            </>
+          )}
+        </section>
+        <section>
+          <h3 style={{ marginTop: 0 }}>Équipements prioritaires</h3>
+          {priorityMilestones.length === 0 ? (
+            <p style={{ marginBottom: 0 }}>Aucun dépassement ou entretien imminent détecté.</p>
+          ) : (
+            <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13 }}>
+              {priorityMilestones.map((m) => (
+                <li key={m.equipment.id} style={{ marginBottom: 6 }}>
+                  <strong>{m.equipment.code}</strong> — {URGENCY_LABELS[m.urgency]}
+                  {' · '}
+                  {formatHours(m.remainingHours)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
 
       <div className="card">
         <div
