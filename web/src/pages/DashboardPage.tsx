@@ -200,7 +200,7 @@ export const DashboardPage: React.FC<Props> = ({
                 {fam.runningCount} / {fam.totalCount} en marche
               </div>
               <div className={`kpi-sub ${fam.stoppedCount > 0 ? 'warn' : ''}`}>
-                {fam.summaryText}
+                Arrêt : {fam.stoppedCount} · Surveillance : {fam.standbyCount}
               </div>
             </div>
           ))}
