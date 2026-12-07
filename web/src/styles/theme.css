@@ -644,6 +644,16 @@ th.gantt-sticky-col {
   margin-top: 16px;
 }
 
+.nav-btn-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.nav-label-mobile {
+  display: none;
+}
+
 @media (max-width: 768px) {
   .app-shell {
     flex-direction: column;
@@ -657,29 +667,41 @@ th.gantt-sticky-col {
     width: 100%;
     height: auto;
     flex-direction: row;
-    padding: 6px 8px;
+    padding: 6px 6px;
     z-index: 100;
     overflow-x: auto;
-    justify-content: flex-start;
-    gap: 4px;
+    justify-content: space-around;
+    gap: 2px;
   }
   .brand,
-  .sidebar-footer {
+  .sidebar-footer,
+  .nav-label-desktop,
+  .nav-badge-maj {
     display: none;
+  }
+  .nav-label-mobile {
+    display: inline;
   }
   .nav-btn {
     width: auto;
     flex: 1 1 0;
     min-width: 0;
     flex-direction: column;
-    gap: 3px;
-    font-size: 10px;
-    padding: 6px 4px;
+    justify-content: center !important;
+    gap: 4px;
+    font-size: 11px;
+    padding: 7px 4px;
     align-items: center;
     text-align: center;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  }
+  .nav-btn-inner {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .nav-btn svg {
+    width: 20px;
+    height: 20px;
   }
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

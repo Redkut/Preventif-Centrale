@@ -336,31 +336,44 @@ export function App() {
         <button
           className={`nav-btn ${tab === 'dashboard' ? 'active' : ''}`}
           onClick={() => setTab('dashboard')}
+          title="Tableau de bord"
         >
-          <LayoutDashboard size={18} /> Tableau de bord
+          <LayoutDashboard size={18} />
+          <span className="nav-label-desktop">Tableau de bord</span>
+          <span className="nav-label-mobile">Accueil</span>
         </button>
         <button
           className={`nav-btn ${tab === 'planning' ? 'active' : ''}`}
           onClick={() => setTab('planning')}
+          title="Planning Gantt"
         >
-          <Calendar size={18} /> Planning Gantt
+          <Calendar size={18} />
+          <span className="nav-label-desktop">Planning Gantt</span>
+          <span className="nav-label-mobile">Gantt</span>
         </button>
         <button
           className={`nav-btn ${tab === 'equipment' ? 'active' : ''}`}
           onClick={() => setTab('equipment')}
+          title="Équipements & DA"
         >
-          <Wrench size={18} /> Équipements & DA
+          <Wrench size={18} />
+          <span className="nav-label-desktop">Équipements &amp; DA</span>
+          <span className="nav-label-mobile">Équip.</span>
         </button>
         <button
           className={`nav-btn ${tab === 'spareParts' ? 'active' : ''}`}
           onClick={() => setTab('spareParts')}
           style={{ justifyContent: 'space-between' }}
+          title="Pièces de rechange"
         >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-            <Package size={18} /> Pièces de rechange
+          <span className="nav-btn-inner">
+            <Package size={18} />
+            <span className="nav-label-desktop">Pièces de rechange</span>
+            <span className="nav-label-mobile">Pièces</span>
           </span>
           {sparePartsUpdateDue && (
             <span
+              className="nav-badge-maj"
               style={{
                 background: '#f59e0b',
                 color: '#0f172a',
@@ -377,14 +390,20 @@ export function App() {
         <button
           className={`nav-btn ${tab === 'history' ? 'active' : ''}`}
           onClick={() => setTab('history')}
+          title="Historique"
         >
-          <CalendarClock size={18} /> Historique
+          <CalendarClock size={18} />
+          <span className="nav-label-desktop">Historique</span>
+          <span className="nav-label-mobile">Hist.</span>
         </button>
         <button
           className={`nav-btn ${tab === 'pdf' ? 'active' : ''}`}
           onClick={() => setTab('pdf')}
+          title="Rapport PDF"
         >
-          <FileText size={18} /> Rapport PDF
+          <FileText size={18} />
+          <span className="nav-label-desktop">Rapport PDF</span>
+          <span className="nav-label-mobile">PDF</span>
         </button>
 
         <div className="sidebar-footer">
@@ -397,15 +416,28 @@ export function App() {
             {dark ? 'Mode clair' : 'Mode sombre'}
           </button>
           <div>Relevé : {data.profile.lastReadingDate}</div>
-          <div style={{ marginTop: 4, fontSize: 11, opacity: 0.9 }}>
+          <div
+            style={{ marginTop: 4, fontSize: 11, opacity: 0.9, cursor: 'help' }}
+            title={
+              syncStatus === 'synced'
+                ? 'Données synchronisées avec le cloud Firestore.'
+                : syncStatus === 'connecting'
+                ? 'Connexion en cours au serveur de synchronisation.'
+                : syncStatus === 'pending'
+                ? 'Modifications enregistrées en local, en attente de confirmation cloud.'
+                : syncStatus === 'error'
+                ? 'Serveur cloud inaccessible : vos modifications restent sauvegardées localement sur cet appareil.'
+                : 'Mode local uniquement : les données sont enregistrées dans ce navigateur.'
+            }
+          >
             {syncStatus === 'synced'
               ? '☁️ Synchronisé'
               : syncStatus === 'connecting'
               ? '⏳ Connexion au serveur...'
               : syncStatus === 'pending'
-              ? '↥ Envoi en attente de confirmation...'
+              ? '↥ Envoi en cours...'
               : syncStatus === 'error'
-              ? '⚠️ Synchro erreur (local)'
+              ? '💾 Hors ligne (local)'
               : '💾 Mode local'}
           </div>
         </div>
