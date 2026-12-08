@@ -1,13 +1,33 @@
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { NocibeStoreData } from '../types/nocibe';
+
+function appendJsonSheet(
+  wb: ExcelJS.Workbook,
+  sheetName: string,
+  rows: Record<string, string | number | boolean | null | undefined>[]
+): void {
+  const ws = wb.addWorksheet(sheetName);
+  if (rows.length === 0) return;
+  const headers = Object.keys(rows[0]);
+  ws.columns = headers.map((header) => ({
+    header,
+    key: header,
+    width: Math.max(14, header.length + 4),
+  }));
+  rows.forEach((row) => {
+    ws.addRow(row);
+  });
+}
 
 /**
  * Exporte les données principales de la centrale NOCIBE vers un classeur Excel multi-onglets.
  */
-export function exportNocibeToExcel(data: NocibeStoreData): void {
-  const wb = XLSX.utils.book_new();
+export async function exportNocibeToExcel(data: NocibeStoreData): Promise<void> {
+  const wb = new ExcelJS.Workbook();
 
-  const equipmentsSheet = XLSX.utils.json_to_sheet(
+  appendJsonSheet(
+    wb,
+    'Équipements',
     data.equipments.map((eq) => ({
       Code: eq.code,
       Désignation: eq.name,
@@ -22,9 +42,10 @@ export function exportNocibeToExcel(data: NocibeStoreData): void {
       Observation: eq.observationText,
     }))
   );
-  XLSX.utils.book_append_sheet(wb, equipmentsSheet, 'Équipements');
 
-  const readingsSheet = XLSX.utils.json_to_sheet(
+  appendJsonSheet(
+    wb,
+    'Relevés heures',
     data.hourReadings.map((r) => ({
       Date: r.readingDate,
       'Total GTG (h)': r.totalGtgHours,
@@ -33,9 +54,10 @@ export function exportNocibeToExcel(data: NocibeStoreData): void {
       Note: r.note,
     }))
   );
-  XLSX.utils.book_append_sheet(wb, readingsSheet, 'Relevés heures');
 
-  const ordersSheet = XLSX.utils.json_to_sheet(
+  appendJsonSheet(
+    wb,
+    'Commandes DA-LC',
     data.purchaseOrders.map((po) => ({
       'N° DA': po.daNumber,
       'N° LC': po.lcNumber,
@@ -45,9 +67,10 @@ export function exportNocibeToExcel(data: NocibeStoreData): void {
       Observation: po.observation,
     }))
   );
-  XLSX.utils.book_append_sheet(wb, ordersSheet, 'Commandes DA-LC');
 
-  const defectsSheet = XLSX.utils.json_to_sheet(
+  appendJsonSheet(
+    wb,
+    'Défauts',
     data.defects.map((d) => ({
       Équipement: d.equipmentName,
       Description: d.description,
@@ -57,8 +80,18 @@ export function exportNocibeToExcel(data: NocibeStoreData): void {
       Observation: d.observation,
     }))
   );
-  XLSX.utils.book_append_sheet(wb, defectsSheet, 'Défauts');
 
   const safeDate = data.profile.lastReadingDate.replace(/\//g, '-');
-  XLSX.writeFile(wb, `Rapport_Centrale_${safeDate}.xlsx`);
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `Rapport_Centrale_${safeDate}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }

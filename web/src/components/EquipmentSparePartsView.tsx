@@ -311,7 +311,7 @@ export function EquipmentSparePartsView({
     setImportError(null);
     try {
       const buffer = await file.arrayBuffer();
-      const result = parseEquipmentNomenclatureWorkbook(
+      const result = await parseEquipmentNomenclatureWorkbook(
         buffer,
         familyId,
         storeParts
