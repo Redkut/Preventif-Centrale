@@ -79,31 +79,58 @@ export const PdfReportPage: React.FC<Props> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [pendingImport, confirmResetOpen]);
 
-  const signatoryRows = parseSignatories(data.profile.signatories);
+  const [signatoryRows, setSignatoryRows] = useState<SignatoryRow[]>(() =>
+    parseSignatories(data.profile.signatories)
+  );
+  const [signatoryPipeError, setSignatoryPipeError] = useState<string | null>(null);
+  const lastSerializedRef = useRef<string>(
+    JSON.stringify(data.profile.signatories)
+  );
+
+  useEffect(() => {
+    const incoming = JSON.stringify(data.profile.signatories);
+    if (incoming !== lastSerializedRef.current) {
+      lastSerializedRef.current = incoming;
+      setSignatoryRows(parseSignatories(data.profile.signatories));
+    }
+  }, [data.profile.signatories]);
+
+  const commitSignatories = (nextRows: SignatoryRow[]) => {
+    const serialized = serializeSignatories(nextRows);
+    lastSerializedRef.current = JSON.stringify(serialized);
+    setSignatoryRows(nextRows);
+    onUpdateProfile({
+      ...data.profile,
+      signatories: serialized,
+    });
+  };
 
   const updateSignatory = (index: number, patch: Partial<SignatoryRow>) => {
+    const hasPipe =
+      (patch.role !== undefined && patch.role.includes('|')) ||
+      (patch.name !== undefined && patch.name.includes('|'));
+    if (hasPipe) {
+      setSignatoryPipeError(
+        'Le caractère « | » n’est pas autorisé dans les champs Rôle ou Nom.'
+      );
+      return;
+    }
+    setSignatoryPipeError(null);
     const next = signatoryRows.map((row, i) =>
       i === index ? { ...row, ...patch } : row
     );
-    onUpdateProfile({
-      ...data.profile,
-      signatories: serializeSignatories(next),
-    });
+    commitSignatories(next);
   };
 
   const addSignatory = () => {
-    onUpdateProfile({
-      ...data.profile,
-      signatories: [...data.profile.signatories, 'Rôle|Nom'],
-    });
+    setSignatoryPipeError(null);
+    setSignatoryRows((prev) => [...prev, { role: '', name: '' }]);
   };
 
   const removeSignatory = (index: number) => {
+    setSignatoryPipeError(null);
     const next = signatoryRows.filter((_, i) => i !== index);
-    onUpdateProfile({
-      ...data.profile,
-      signatories: serializeSignatories(next),
-    });
+    commitSignatories(next);
   };
 
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -311,6 +338,11 @@ export const PdfReportPage: React.FC<Props> = ({
                 </button>
               </div>
             ))}
+            {signatoryPipeError && (
+              <div className="tier-validation-warn" role="alert">
+                {signatoryPipeError}
+              </div>
+            )}
           </div>
         </div>
 
