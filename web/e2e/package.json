@@ -9,6 +9,7 @@
     "test:tier2": "node --test --test-concurrency=1 tests/tier2-edge-cases.test.mjs",
     "test:tier3": "node --test --test-concurrency=1 tests/tier3-pairwise.test.mjs",
     "test:tier4": "node --test --test-concurrency=1 tests/tier4-scenarios.test.mjs",
+    "test:smoke": "node --test --test-concurrency=1 tests/weekly-reading-modal.test.mjs tests/spare-parts-by-equipment.test.mjs",
     "test:harness": "node scripts/verify-harness.mjs"
   },
   "devDependencies": {
