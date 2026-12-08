@@ -215,7 +215,7 @@ export const DashboardPage: React.FC<Props> = ({
             Dernier relevé : <strong>{data.profile.lastReadingDate}</strong>
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <div className="row-gap-8-wrap">
           <button
             className="btn"
             onClick={async () => {
@@ -242,19 +242,17 @@ export const DashboardPage: React.FC<Props> = ({
             </strong>{' '}
             <span>Veuillez saisir ou importer le relevé hebdomadaire.</span>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="row-gap-8-wrap">
             <button
               type="button"
-              className="btn btn-accent"
-              style={{ padding: '6px 12px', fontSize: 12.5 }}
+              className="btn btn-accent btn-compact"
               onClick={() => setShowModal(true)}
             >
               <Plus size={14} /> Saisir le relevé
             </button>
             <button
               type="button"
-              className="btn btn-ghost"
-              style={{ padding: '6px 12px', fontSize: 12.5 }}
+              className="btn btn-ghost btn-compact"
               onClick={handleMarkWeekVerified}
             >
               Marquer vérifié cette semaine
@@ -293,7 +291,7 @@ export const DashboardPage: React.FC<Props> = ({
 
       <Suspense
         fallback={
-          <div className="card" style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
+          <div className="card text-center-muted">
             Chargement des graphiques...
           </div>
         }
@@ -302,57 +300,51 @@ export const DashboardPage: React.FC<Props> = ({
       </Suspense>
 
       <div
-        className="card"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-          gap: 16,
-          marginBottom: 16,
-        }}
+        className="card grid-auto-260"
       >
         <section>
-          <h3 style={{ marginTop: 0 }}>Contrôle de cohérence des données</h3>
+          <h3 className="mt-0">Contrôle de cohérence des données</h3>
           {dataIssues.length === 0 ? (
             overdueMilestones.length > 0 ? (
-              <p style={{ color: 'var(--accent, #d97706)', fontWeight: 600, marginBottom: 0 }}>
+              <p className="text-accent-bold-mb0">
                 Format des données valide, mais ⚠️ {overdueMilestones.length} équipement(s) en dépassement critique.
               </p>
             ) : (
-              <p style={{ color: 'var(--success, #16a34a)', marginBottom: 0 }}>
+              <p className="text-success-mb0">
                 Format des données valide et aucun dépassement critique détecté.
               </p>
             )
           ) : (
             <>
-              <p style={{ color: 'var(--danger, #dc2626)', marginTop: 0 }}>
+              <p className="text-danger-mt0">
                 {dataIssues.length} point(s) à vérifier
               </p>
-              <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13 }}>
+              <ul className="list-compact">
                 {dataIssues.slice(0, 6).map((issue, index) => (
                   <li key={index}>{issue}</li>
                 ))}
               </ul>
               {dataIssues.length > 6 && (
-                <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                <p className="text-muted-12">
                   Et {dataIssues.length - 6} autre(s) anomalie(s).
                 </p>
               )}
             </>
           )}
           {missingLastMaintenanceCount > 0 && (
-            <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8, marginBottom: 0 }}>
+            <p className="text-muted-12-mt">
               Qualité des données : {missingLastMaintenanceCount} équipement(s) avec compteur sans « Dernière maint. » renseignée.
             </p>
           )}
         </section>
         <section>
-          <h3 style={{ marginTop: 0 }}>Équipements prioritaires</h3>
+          <h3 className="mt-0">Équipements prioritaires</h3>
           {priorityMilestones.length === 0 ? (
-            <p style={{ marginBottom: 0 }}>Aucun équipement hors service, en dépassement ou avec entretien imminent détecté.</p>
+            <p className="mb-0">Aucun équipement hors service, en dépassement ou avec entretien imminent détecté.</p>
           ) : (
-            <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13 }}>
+            <ul className="list-compact">
               {priorityMilestones.map((m) => (
-                <li key={m.equipment.id} style={{ marginBottom: 6 }}>
+                <li key={m.equipment.id} className="mb-6">
                   <strong>{m.equipment.code}</strong> — {URGENCY_LABELS[m.urgency]}
                   {' · '}
                   {m.urgency === 'OUT_OF_SERVICE'
@@ -367,31 +359,17 @@ export const DashboardPage: React.FC<Props> = ({
 
       <div className="card">
         <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 10,
-            marginBottom: 14,
-          }}
+          className="row-between-mb-14"
         >
-          <h3 style={{ marginBottom: 0 }}>Prochains jalons de maintenance</h3>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <h3 className="mb-0">Prochains jalons de maintenance</h3>
+          <div className="row-gap-8-wrap">
             <select
               aria-label="Filtrer par famille d'équipements"
               value={familyFilter}
               onChange={(e) =>
                 setFamilyFilter(e.target.value as 'ALL' | EquipmentCategory)
               }
-              style={{
-                padding: '6px 10px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--bg)',
-                color: 'var(--text)',
-                fontSize: 12.5,
-              }}
+              className="input-compact"
             >
               <option value="ALL">Toutes les familles</option>
               {(Object.keys(EQUIPMENT_CATEGORY_LABELS) as EquipmentCategory[]).map(
@@ -408,14 +386,7 @@ export const DashboardPage: React.FC<Props> = ({
               onChange={(e) =>
                 setUrgencyFilter(e.target.value as 'ALL' | MilestoneUrgency)
               }
-              style={{
-                padding: '6px 10px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--bg)',
-                color: 'var(--text)',
-                fontSize: 12.5,
-              }}
+              className="input-compact"
             >
               <option value="ALL">Toutes urgences</option>
               {URGENCY_FILTER_OPTIONS.map((u) => (
@@ -431,22 +402,10 @@ export const DashboardPage: React.FC<Props> = ({
           {overdueMilestones.length > 0 && (
             <div
               role="alert"
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-                padding: '10px 14px',
-                marginBottom: 12,
-                borderRadius: 10,
-                border: '1px solid #ef4444',
-                background: 'rgba(239, 68, 68, 0.1)',
-                fontSize: 13,
-              }}
+              className="dashboard-alert-banner"
             >
               <div>
-                <strong style={{ color: '#dc2626' }}>
+                <strong className="text-danger-strong">
                   ⚠ {overdueMilestones.length} équipement(s) en dépassement :
                 </strong>{' '}
                 <span>
@@ -500,7 +459,7 @@ export const DashboardPage: React.FC<Props> = ({
                           : '—'}
                       </div>
                       {m.equipment.lastMaintenanceDate && (
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                        <div className="text-muted-xs">
                           {m.equipment.lastMaintenanceDate}
                         </div>
                       )}

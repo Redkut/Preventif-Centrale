@@ -248,7 +248,7 @@ export function SparePartsPage({
     : 'Jamais';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="stack-16">
       {/* Sous-onglets Magasin global / Par Équipement */}
       <div
         style={{
@@ -336,26 +336,20 @@ export function SparePartsPage({
         <>
       {/* En-tête */}
       <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          flexWrap: 'wrap',
-        }}
+        className="row-between-wrap"
       >
         <div>
-          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <h2 className="title-row-8">
             <Package size={22} /> Pièces de rechange
           </h2>
-          <div style={{ fontSize: 12.5, opacity: 0.75, marginTop: 4 }}>
+          <div className="subtitle-dim-mt4">
             Dernière mise à jour : <strong>{lastUpdateFormatted}</strong>
             {meta.lastImportFileName ? ` • Fichier : ${meta.lastImportFileName}` : ''}
             {spareParts.length > 0 ? ` • Taille : ${catalogSizeLabel}` : ''}
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div className="row-center-wrap-8">
           <button
             className="btn btn-ghost"
             onClick={handleToggleBrowserNotifications}
@@ -400,7 +394,7 @@ export function SparePartsPage({
             ref={fileInputRef}
             type="file"
             accept=".json,application/json"
-            style={{ display: 'none' }}
+            className="hidden-input"
             onChange={handleFileSelected}
           />
         </div>
@@ -439,16 +433,16 @@ export function SparePartsPage({
             flexWrap: 'wrap',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="row-center-10">
             <AlertTriangle size={20} color="#d97706" />
             <div>
               <strong>Mise à jour mensuelle requise ({getCurrentMonthKey()})</strong>
-              <div style={{ fontSize: 12.5, opacity: 0.85 }}>
+              <div className="text-dim-85">
                 Importez le fichier JSON du mois ou confirmez que le stock est à jour.
               </div>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="row-gap-8">
             <button className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
               <Upload size={15} /> Importer JSON
             </button>
@@ -460,20 +454,20 @@ export function SparePartsPage({
       )}
 
       {/* Cartes KPI */}
-      <div className="kpi-grid" style={{ marginBottom: 14 }}>
+      <div className="kpi-grid mb-14">
         <div className="kpi-card">
           <div className="kpi-label">Total références</div>
           <div className="kpi-value">{kpis.total.toLocaleString('fr-FR')}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Ruptures (Qté dispo = 0)</div>
-          <div className="kpi-value" style={{ color: 'var(--red)' }}>
+          <div className="kpi-value text-red">
             {kpis.ruptures.toLocaleString('fr-FR')}
           </div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Articles en DA</div>
-          <div className="kpi-value" style={{ color: 'var(--accent)' }}>
+          <div className="kpi-value text-accent">
             {kpis.enDa.toLocaleString('fr-FR')}
           </div>
         </div>
@@ -487,14 +481,7 @@ export function SparePartsPage({
 
       {/* Barre de recherche globale */}
       <div
-        className="card"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          flexWrap: 'wrap',
-        }}
+        className="card row-between-wrap"
       >
         <div
           style={{
@@ -528,7 +515,7 @@ export function SparePartsPage({
           />
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="row-center-10">
           <span style={{ fontSize: 12.5, opacity: 0.75, fontWeight: 600 }}>
             {sortedItems.length} / {spareParts.length} articles
           </span>
@@ -580,7 +567,7 @@ export function SparePartsPage({
                 ))}
               </tr>
               <tr>
-                <th style={{ padding: '6px 8px' }}>
+                <th className="cell-pad-sm">
                   <input
                     type="text"
                     value={filters.code_article}
@@ -589,7 +576,7 @@ export function SparePartsPage({
                     style={filterInputStyle}
                   />
                 </th>
-                <th style={{ padding: '6px 8px' }}>
+                <th className="cell-pad-sm">
                   <input
                     type="text"
                     value={filters.description}
@@ -598,7 +585,7 @@ export function SparePartsPage({
                     style={{ ...filterInputStyle, minWidth: 160 }}
                   />
                 </th>
-                <th style={{ padding: '6px 8px' }}>
+                <th className="cell-pad-sm">
                   <select
                     value={filters.famille}
                     onChange={(e) => updateFilter('famille', e.target.value)}
@@ -612,7 +599,7 @@ export function SparePartsPage({
                     ))}
                   </select>
                 </th>
-                <th style={{ padding: '6px 8px' }}>
+                <th className="cell-pad-sm">
                   <select
                     value={filters.entite}
                     onChange={(e) => updateFilter('entite', e.target.value)}
@@ -626,7 +613,7 @@ export function SparePartsPage({
                     ))}
                   </select>
                 </th>
-                <th style={{ padding: '6px 8px' }}>
+                <th className="cell-pad-sm">
                   <select
                     value={filters.unite_stockage}
                     onChange={(e) => updateFilter('unite_stockage', e.target.value)}
@@ -643,7 +630,7 @@ export function SparePartsPage({
                 {(
                   ['qte_dispo', 'qte_reservee', 'qte_totale', 'en_da', 'en_commande'] as const
                 ).map((numKey) => (
-                  <th key={numKey} style={{ padding: '6px 8px' }}>
+                  <th key={numKey} className="cell-pad-sm">
                     <input
                       type="text"
                       value={filters[numKey]}
@@ -672,10 +659,10 @@ export function SparePartsPage({
                     style={{ borderTop: '1px solid var(--border-color, #e2e8f0)' }}
                   >
                     <td style={{ padding: '8px 10px', fontWeight: 700 }}>{item.code_article}</td>
-                    <td style={{ padding: '8px 10px' }}>{item.description}</td>
-                    <td style={{ padding: '8px 10px' }}>{item.famille}</td>
-                    <td style={{ padding: '8px 10px' }}>{item.entite}</td>
-                    <td style={{ padding: '8px 10px' }}>{item.unite_stockage}</td>
+                    <td className="cell-pad-md">{item.description}</td>
+                    <td className="cell-pad-md">{item.famille}</td>
+                    <td className="cell-pad-md">{item.entite}</td>
+                    <td className="cell-pad-md">{item.unite_stockage}</td>
                     <td
                       style={{
                         padding: '8px 10px',
@@ -686,14 +673,14 @@ export function SparePartsPage({
                     >
                       {item.qte_dispo}
                     </td>
-                    <td style={{ padding: '8px 10px', textAlign: 'right' }}>
+                    <td className="cell-pad-md-right">
                       {item.qte_reservee}
                     </td>
                     <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>
                       {item.qte_totale}
                     </td>
-                    <td style={{ padding: '8px 10px', textAlign: 'right' }}>{item.en_da}</td>
-                    <td style={{ padding: '8px 10px', textAlign: 'right' }}>{item.en_commande}</td>
+                    <td className="cell-pad-md-right">{item.en_da}</td>
+                    <td className="cell-pad-md-right">{item.en_commande}</td>
                   </tr>
                 ))
               )}
@@ -715,7 +702,7 @@ export function SparePartsPage({
             <span>
               Page {currentPage} / {totalPages}
             </span>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div className="row-gap-8">
               <button
                 className="btn btn-ghost"
                 disabled={currentPage <= 1}
@@ -739,7 +726,7 @@ export function SparePartsPage({
       {pendingImport && importPreview && (
         <div className="modal-backdrop">
           <div className="modal" style={{ maxWidth: 540 }}>
-            <h3 style={{ marginTop: 0 }}>Importer JSON — {pendingImport.fileName}</h3>
+            <h3 className="mt-0">Importer JSON — {pendingImport.fileName}</h3>
             <p style={{ fontSize: 13, opacity: 0.8 }}>
               {importPreview.totalIncoming} article(s) valide(s) détecté(s).
             </p>
@@ -753,21 +740,21 @@ export function SparePartsPage({
                 marginBottom: 12,
               }}
             >
-              <div className="card" style={{ padding: 10 }}>
+              <div className="card cell-pad-10">
                 <div style={{ fontSize: 18, fontWeight: 700, color: '#16a34a' }}>
                   +{importPreview.addedCount}
                 </div>
-                <div style={{ fontSize: 11.5, opacity: 0.75 }}>Nouveaux</div>
+                <div className="text-dim-xs">Nouveaux</div>
               </div>
-              <div className="card" style={{ padding: 10 }}>
+              <div className="card cell-pad-10">
                 <div style={{ fontSize: 18, fontWeight: 700, color: '#2563eb' }}>
                   {importPreview.updatedCount}
                 </div>
-                <div style={{ fontSize: 11.5, opacity: 0.75 }}>Mis à jour</div>
+                <div className="text-dim-xs">Mis à jour</div>
               </div>
-              <div className="card" style={{ padding: 10 }}>
+              <div className="card cell-pad-10">
                 <div style={{ fontSize: 18, fontWeight: 700 }}>{importPreview.unchangedCount}</div>
-                <div style={{ fontSize: 11.5, opacity: 0.75 }}>Inchangés</div>
+                <div className="text-dim-xs">Inchangés</div>
               </div>
             </div>
 
@@ -803,7 +790,7 @@ export function SparePartsPage({
                 />
                 <div>
                   <strong>Fusionner par code_article (Recommandé)</strong>
-                  <div style={{ fontSize: 12, opacity: 0.75 }}>
+                  <div className="text-dim-sm">
                     Met à jour les références existantes et ajoute les nouvelles sans supprimer les autres.
                   </div>
                 </div>
@@ -828,7 +815,7 @@ export function SparePartsPage({
                 />
                 <div>
                   <strong>Remplacer toute la liste</strong>
-                  <div style={{ fontSize: 12, opacity: 0.75 }}>
+                  <div className="text-dim-sm">
                     Remplace intégralement le catalogue ({importPreview.removedIfReplaceCount} référence(s) non présente(s) seront retirées).
                   </div>
                 </div>

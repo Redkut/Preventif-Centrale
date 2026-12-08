@@ -62,7 +62,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
           <h2>Équipements, Commandes DA & Défauts</h2>
           <p>Cliquez sur n'importe quelle ligne pour la modifier ou en ajouter une nouvelle</p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="row-gap-8">
           {subTab === 'equipments' && (
             <button
               className="btn btn-primary"
@@ -173,22 +173,13 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
 
       {subTab !== 'turbos' && (
       <>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+      <div className="row-wrap-10-mb">
         <input
           type="text"
           placeholder="Rechercher par code, nom, DA, défaut..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={{
-            flex: '1 1 240px',
-            maxWidth: 360,
-            padding: '9px 11px',
-            borderRadius: 8,
-            border: '1px solid var(--border)',
-            background: 'var(--card)',
-            color: 'var(--text)',
-            fontSize: 13.5,
-          }}
+          className="search-input-flex"
         />
         {subTab === 'equipments' && (
           <>
@@ -197,14 +188,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               onChange={(e) =>
                 setFamilyFilter(e.target.value as 'ALL' | EquipmentCategory)
               }
-              style={{
-                padding: '9px 11px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--card)',
-                color: 'var(--text)',
-                fontSize: 13,
-              }}
+              className="input-card-sm"
             >
               <option value="ALL">Toutes familles</option>
               {(Object.keys(EQUIPMENT_CATEGORY_LABELS) as EquipmentCategory[]).map(
@@ -220,14 +204,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               onChange={(e) =>
                 setStatusFilter(e.target.value as 'ALL' | EquipmentStatus)
               }
-              style={{
-                padding: '9px 11px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--card)',
-                color: 'var(--text)',
-                fontSize: 13,
-              }}
+              className="input-card-sm"
             >
               <option value="ALL">Tous statuts</option>
               {(Object.keys(EQUIPMENT_STATUS_LABELS) as EquipmentStatus[]).map(
@@ -276,7 +253,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   .map((eq) => (
                     <tr
                       key={eq.id}
-                      style={{ cursor: 'pointer' }}
+                      className="cursor-pointer"
                       onClick={() => setEditingEquipment({ ...eq })}
                     >
                       <td>
@@ -303,7 +280,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                           {eq.lastMajorHours > 0 ? formatHours(eq.lastMajorHours) : '—'}
                         </div>
                         {eq.lastMaintenanceDate && (
-                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          <div className="text-muted-xs">
                             {eq.lastMaintenanceDate}
                           </div>
                         )}
@@ -311,8 +288,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                       <td>{eq.observationText}</td>
                       <td onClick={(e) => e.stopPropagation()}>
                         <button
-                          className="btn btn-danger"
-                          style={{ padding: '5px 8px' }}
+                          className="btn btn-danger cell-pad-xs"
                           onClick={() => setPendingDeleteEquipment(eq)}
                           title="Supprimer"
                           aria-label={`Supprimer l'équipement ${eq.code}`}
@@ -353,7 +329,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   .map((po) => (
                     <tr
                       key={po.id}
-                      style={{ cursor: 'pointer' }}
+                      className="cursor-pointer"
                       onClick={() => setEditingOrder({ ...po })}
                     >
                       <td>
@@ -369,8 +345,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                       </td>
                       <td onClick={(e) => e.stopPropagation()}>
                         <button
-                          className="btn btn-danger"
-                          style={{ padding: '5px 8px' }}
+                          className="btn btn-danger cell-pad-xs"
                           onClick={() => onDeleteOrder(po.id)}
                           title="Supprimer"
                         >
@@ -410,7 +385,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   .map((d) => (
                     <tr
                       key={d.id}
-                      style={{ cursor: 'pointer' }}
+                      className="cursor-pointer"
                       onClick={() => setEditingDefect({ ...d })}
                     >
                       <td>
@@ -434,8 +409,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                       </td>
                       <td onClick={(e) => e.stopPropagation()}>
                         <button
-                          className="btn btn-danger"
-                          style={{ padding: '5px 8px' }}
+                          className="btn btn-danger cell-pad-xs"
                           onClick={() => onDeleteDefect(d.id)}
                           title="Supprimer"
                         >
@@ -464,8 +438,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               <h3>{editingEquipment.code ? `Modifier ${editingEquipment.code}` : 'Nouvel équipement'}</h3>
               <button
                 type="button"
-                className="btn btn-ghost"
-                style={{ padding: '4px 10px', fontSize: 16, lineHeight: 1 }}
+                className="btn btn-ghost modal-close-btn"
                 onClick={() => setEditingEquipment(null)}
                 aria-label="Fermer"
               >
@@ -602,7 +575,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                 </div>
               </div>
               <div className="field">
-                <span style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>
+                <span className="field-group-label">
                   Paliers de maintenance configurables (Cycle)
                 </span>
                 <TierConfigurator
@@ -685,7 +658,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   />
                 </div>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, margin: '6px 0', fontSize: 13 }}>
+              <div className="modal-checkbox-row">
                 <label>
                   <input
                     type="checkbox"
@@ -984,8 +957,8 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
             aria-label="Confirmer la suppression de l'équipement"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 style={{ marginBottom: 8 }}>Supprimer l&apos;équipement</h3>
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>
+            <h3 className="mb-8">Supprimer l&apos;équipement</h3>
+            <p className="text-muted-sm">
               Voulez-vous vraiment supprimer l&apos;équipement{' '}
               <strong>{pendingDeleteEquipment.code}</strong> ({pendingDeleteEquipment.name}) ?
             </p>
