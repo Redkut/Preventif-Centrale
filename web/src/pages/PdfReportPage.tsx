@@ -293,7 +293,9 @@ export const PdfReportPage: React.FC<Props> = ({
               marginBottom: 6,
             }}
           >
-            <label style={{ marginBottom: 0 }}>Signataires</label>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-muted)' }}>
+              Signataires
+            </span>
             <button
               type="button"
               className="btn btn-ghost btn-sm"

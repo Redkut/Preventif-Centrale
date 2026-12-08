@@ -157,6 +157,9 @@ export function generateNocibePdf(
             } else if (cell.cellType === 'INTERMEDIATE') {
               hookData.cell.styles.fillColor = [3, 105, 161];
               hookData.cell.styles.textColor = [255, 255, 255];
+            } else if (cell.cellType === 'MINOR') {
+              hookData.cell.styles.fillColor = [124, 58, 237];
+              hookData.cell.styles.textColor = [255, 255, 255];
             }
           }
         },

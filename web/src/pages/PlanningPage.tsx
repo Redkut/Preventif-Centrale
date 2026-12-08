@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import {
   buildPlanningMatrix,
   getEffectiveMaintenanceTiers,
@@ -15,6 +15,15 @@ import {
 } from '../types/nocibe';
 import { canUndoCompletion } from '../domain/completion';
 
+const GANTT_CELL_SYMBOLS: Record<GanttCellType, string> = {
+  DONE: '✓',
+  OVERDUE: '!',
+  MAJOR: '★',
+  INTERMEDIATE: '◆',
+  MINOR: '•',
+  CLEAR: '',
+};
+
 interface Props {
   data: NocibeStoreData;
   onSaveOverride: (ov: MaintenanceOverride) => void;
@@ -26,6 +35,7 @@ export const PlanningPage: React.FC<Props> = ({
   onSaveOverride,
   onDeleteOverride,
 }) => {
+  const idPrefix = useId();
   const [selectedYear, setSelectedYear] = useState(data.profile.planningStartYear);
   const [editing, setEditing] = useState<{
     equipmentKey: string;
@@ -168,19 +178,19 @@ export const PlanningPage: React.FC<Props> = ({
       <div className="card">
         <div className="legend">
           <span>
-            <i className="swatch cell-OVERDUE" /> Imminent / En retard
+            <i className="swatch cell-OVERDUE" aria-hidden="true" /> ! Imminent / En retard
           </span>
           <span>
-            <i className="swatch cell-MAJOR" /> Révision majeure (ex. 12 000 h / 8 000 h)
+            <i className="swatch cell-MAJOR" aria-hidden="true" /> ★ Révision majeure (ex. 12 000 h / 8 000 h)
           </span>
           <span>
-            <i className="swatch cell-INTERMEDIATE" /> Entretien intermédiaire (ex. 6 000 h / 4 000 h)
+            <i className="swatch cell-INTERMEDIATE" aria-hidden="true" /> ◆ Entretien intermédiaire (ex. 6 000 h / 4 000 h)
           </span>
           <span>
-            <i className="swatch cell-DONE" /> Déjà effectué
+            <i className="swatch cell-DONE" aria-hidden="true" /> ✓ Déjà effectué
           </span>
           <span>
-            <i className="swatch cell-MINOR" /> Entretien mineur (ex. 3 000 h / 2 000 h)
+            <i className="swatch cell-MINOR" aria-hidden="true" /> • Entretien mineur (ex. 3 000 h / 2 000 h)
           </span>
         </div>
 
@@ -212,6 +222,7 @@ export const PlanningPage: React.FC<Props> = ({
                       {months.map((m) => {
                         const cell = row.cells[`${selectedYear}_${m}`];
                         const hasMaintenance = cell && cell.label !== '—';
+                        const symbol = cell ? GANTT_CELL_SYMBOLS[cell.cellType] : '';
                         return (
                           <td
                             key={m}
@@ -227,7 +238,14 @@ export const PlanningPage: React.FC<Props> = ({
                           >
                             {hasMaintenance ? (
                               <div>
-                                <div>{cell.gammeLabel || cell.label}</div>
+                                <div>
+                                  {symbol && (
+                                    <span aria-hidden="true" style={{ marginRight: 3 }}>
+                                      {symbol}
+                                    </span>
+                                  )}
+                                  {cell.gammeLabel || cell.label}
+                                </div>
                                 {cell.occurrenceLabel && (
                                   <div style={{ fontSize: 9.5, fontWeight: 700, opacity: 0.95 }}>
                                     {cell.occurrenceLabel}
@@ -267,8 +285,9 @@ export const PlanningPage: React.FC<Props> = ({
               </p>
             )}
             <div className="field">
-              <label>Type de cellule</label>
+              <label htmlFor={`${idPrefix}-cell-type`}>Type de cellule</label>
               <select
+                id={`${idPrefix}-cell-type`}
                 value={cellType}
                 onChange={(e) => setCellType(e.target.value as GanttCellType)}
               >
@@ -282,8 +301,8 @@ export const PlanningPage: React.FC<Props> = ({
             {cellType === 'DONE' && !locked && (
               <>
                 <div className="field">
-                  <label>Palier réalisé</label>
-                  <select value={tierId} onChange={(e) => setTierId(e.target.value)} required>
+                  <label htmlFor={`${idPrefix}-tier-id`}>Palier réalisé</label>
+                  <select id={`${idPrefix}-tier-id`} value={tierId} onChange={(e) => setTierId(e.target.value)} required>
                     <option value="">Choisir…</option>
                     {tiers.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -294,8 +313,9 @@ export const PlanningPage: React.FC<Props> = ({
                 </div>
                 {editedEq?.hasHourCounter && (
                   <div className="field">
-                    <label>Compteur au moment de l’entretien (h)</label>
+                    <label htmlFor={`${idPrefix}-counter`}>Compteur au moment de l’entretien (h)</label>
                     <input
+                      id={`${idPrefix}-counter`}
                       type="number"
                       step="any"
                       required
@@ -323,8 +343,9 @@ export const PlanningPage: React.FC<Props> = ({
             {cellType !== 'CLEAR' && (
               <>
                 <div className="field">
-                  <label>Libellé court (ex: Entretien 3 000 h, OK)</label>
+                  <label htmlFor={`${idPrefix}-label`}>Libellé court (ex: Entretien 3 000 h, OK)</label>
                   <input
+                    id={`${idPrefix}-label`}
                     type="text"
                     value={label}
                     onChange={(e) => setLabel(e.target.value)}
@@ -332,8 +353,9 @@ export const PlanningPage: React.FC<Props> = ({
                   />
                 </div>
                 <div className="field">
-                  <label>Note / Observation</label>
+                  <label htmlFor={`${idPrefix}-note`}>Note / Observation</label>
                   <input
+                    id={`${idPrefix}-note`}
                     type="text"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}

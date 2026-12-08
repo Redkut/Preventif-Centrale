@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { RefreshCw, CheckCircle2 } from 'lucide-react';
 import {
   completeTurboMaintenance,
@@ -24,6 +24,7 @@ export const TurboUnitsPanel: React.FC<Props> = ({
   turboUnits,
   onSaveTurboUnits,
 }) => {
+  const idPrefix = useId();
   const units = useMemo(
     () => (turboUnits && turboUnits.length > 0 ? turboUnits : getDefaultTurboUnits(equipments)),
     [turboUnits, equipments]
@@ -68,10 +69,14 @@ export const TurboUnitsPanel: React.FC<Props> = ({
           style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-end' }}
         >
           <div>
-            <label style={{ display: 'block', fontSize: '0.8rem', marginBottom: '4px' }}>
+            <label
+              htmlFor={`${idPrefix}-gtg`}
+              style={{ display: 'block', fontSize: '0.8rem', marginBottom: '4px' }}
+            >
               Générateur cible
             </label>
             <select
+              id={`${idPrefix}-gtg`}
               value={selectedGtgId}
               onChange={(e) => setSelectedGtgId(e.target.value)}
               style={{
@@ -92,10 +97,14 @@ export const TurboUnitsPanel: React.FC<Props> = ({
             </select>
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '0.8rem', marginBottom: '4px' }}>
+            <label
+              htmlFor={`${idPrefix}-serial`}
+              style={{ display: 'block', fontSize: '0.8rem', marginBottom: '4px' }}
+            >
               N° de série du turbo à monter (ex. KLJ1234, GY7989)
             </label>
             <input
+              id={`${idPrefix}-serial`}
               type="text"
               placeholder="Ex: KLJ1234"
               value={newSerial}
