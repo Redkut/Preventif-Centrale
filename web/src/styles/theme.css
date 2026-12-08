@@ -184,6 +184,13 @@ body {
   color: var(--red);
 }
 
+.btn-sm {
+  padding: 6px 10px;
+  font-size: 12px;
+  border-radius: 7px;
+  gap: 5px;
+}
+
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
@@ -325,6 +332,18 @@ th {
 
 [data-theme='dark'] .pill.blue {
   color: #93c5fd;
+}
+
+.pill.neutral {
+  background: var(--surface-var);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+[data-theme='dark'] .pill.neutral {
+  background: var(--surface-var);
+  color: var(--text-muted);
+  border-color: var(--border);
 }
 
 .progress-track {
@@ -904,6 +923,27 @@ th.gantt-sticky-col {
 .tier-editor-list {
   display: flex;
   flex-direction: column;
+}
+
+.tier-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.tier-row:last-child {
+  border-bottom: none;
+}
+
+[data-theme='dark'] .tier-row {
+  border-bottom-color: var(--border);
+}
+
+.tier-field-gamme {
+  flex: 1;
+  min-width: 0;
 }
 
 .tier-field label {
