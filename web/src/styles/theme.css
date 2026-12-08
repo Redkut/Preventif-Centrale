@@ -12,12 +12,12 @@
   --text-muted: #475569;
   --green: #15803d;
   --green-soft: #dcfce7;
-  --gantt-done: #6bbf3b;
+  --gantt-done: #15803d;
   --red: #c81e1e;
   --red-soft: #fee2e2;
   --gantt-overdue: #e02424;
   --gantt-major: #facc15;
-  --gantt-inter: #009ce8;
+  --gantt-inter: #0369a1;
   --gantt-minor: #7c3aed;
   --radius: 12px;
   --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);

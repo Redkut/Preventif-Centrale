@@ -50,6 +50,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
   const [editingOrder, setEditingOrder] = useState<PurchaseOrder | null>(null);
   const [editingDefect, setEditingDefect] = useState<DefectRecord | null>(null);
   const [editingEquipment, setEditingEquipment] = useState<Equipment | null>(null);
+  const [pendingDeleteEquipment, setPendingDeleteEquipment] = useState<Equipment | null>(null);
 
   const q = search.trim().toLowerCase();
 
@@ -311,11 +312,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                         <button
                           className="btn btn-danger"
                           style={{ padding: '5px 8px' }}
-                          onClick={() => {
-                            if (window.confirm(`Supprimer l'équipement ${eq.code} ?`)) {
-                              onDeleteEquipment(eq.id);
-                            }
-                          }}
+                          onClick={() => setPendingDeleteEquipment(eq)}
                           title="Supprimer"
                           aria-label={`Supprimer l'équipement ${eq.code}`}
                         >
@@ -946,6 +943,46 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
         </div>
       )}
       </>
+      )}
+
+      {pendingDeleteEquipment && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setPendingDeleteEquipment(null)}
+        >
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirmer la suppression de l'équipement"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ marginBottom: 8 }}>Supprimer l&apos;équipement</h3>
+            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>
+              Voulez-vous vraiment supprimer l&apos;équipement{' '}
+              <strong>{pendingDeleteEquipment.code}</strong> ({pendingDeleteEquipment.name}) ?
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setPendingDeleteEquipment(null)}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  onDeleteEquipment(pendingDeleteEquipment.id);
+                  setPendingDeleteEquipment(null);
+                }}
+              >
+                Supprimer
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

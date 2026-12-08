@@ -146,7 +146,7 @@ export function generateNocibePdf(
             const cell = row?.cells[`${yearToShow}_${month}`];
             if (!cell || cell.label === '—') return;
             if (cell.cellType === 'DONE') {
-              hookData.cell.styles.fillColor = [107, 191, 59];
+              hookData.cell.styles.fillColor = [21, 128, 61];
               hookData.cell.styles.textColor = [255, 255, 255];
             } else if (cell.cellType === 'OVERDUE') {
               hookData.cell.styles.fillColor = [224, 36, 36];
@@ -155,7 +155,7 @@ export function generateNocibePdf(
               hookData.cell.styles.fillColor = [250, 204, 21];
               hookData.cell.styles.textColor = [15, 23, 42];
             } else if (cell.cellType === 'INTERMEDIATE') {
-              hookData.cell.styles.fillColor = [0, 156, 232];
+              hookData.cell.styles.fillColor = [3, 105, 161];
               hookData.cell.styles.textColor = [255, 255, 255];
             }
           }

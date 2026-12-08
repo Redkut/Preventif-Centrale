@@ -1,4 +1,4 @@
-import ExcelJS from 'exceljs';
+import type ExcelJS from 'exceljs';
 import { matchNumericExpression } from './spareParts';
 import {
   BaseQtyType,
@@ -357,6 +357,7 @@ export async function parseEquipmentNomenclatureWorkbook(
   storeParts: SparePart[]
 ): Promise<ParseEquipmentNomenclatureResult> {
   const errors: string[] = [];
+  const { default: ExcelJS } = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
   try {
     await workbook.xlsx.load(data);

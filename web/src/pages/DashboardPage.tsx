@@ -1,9 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 import { Download, Plus } from 'lucide-react';
-import { DashboardCharts } from '../components/DashboardCharts';
 import { MaintenanceProgressBar } from '../components/MaintenanceProgressBar';
 import { WeeklyReadingModal } from '../components/WeeklyReadingModal';
-import { exportNocibeToExcel } from '../domain/excelExport';
+
+const DashboardCharts = React.lazy(() =>
+  import('../components/DashboardCharts').then((m) => ({
+    default: m.DashboardCharts,
+  }))
+);
 import {
   computeFamilyAvailability,
   computeMilestones,
@@ -212,7 +216,13 @@ export const DashboardPage: React.FC<Props> = ({
           </p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button className="btn" onClick={() => exportNocibeToExcel(data)}>
+          <button
+            className="btn"
+            onClick={async () => {
+              const { exportNocibeToExcel } = await import('../domain/excelExport');
+              await exportNocibeToExcel(data);
+            }}
+          >
             <Download size={16} /> Exporter Excel
           </button>
           <button className="btn btn-accent" onClick={() => setShowModal(true)}>
@@ -281,7 +291,15 @@ export const DashboardPage: React.FC<Props> = ({
         </div>
       </div>
 
-      <DashboardCharts data={data} familyAvailability={familyAvailability} />
+      <Suspense
+        fallback={
+          <div className="card" style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
+            Chargement des graphiques...
+          </div>
+        }
+      >
+        <DashboardCharts data={data} familyAvailability={familyAvailability} />
+      </Suspense>
 
       <div
         className="card"
