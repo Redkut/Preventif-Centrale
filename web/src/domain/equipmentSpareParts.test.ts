@@ -274,7 +274,7 @@ describe('equipmentSpareParts', () => {
     expect(byToOrder.map((p) => p.manufacturerRef)).toEqual(['L51000-106']);
   });
 
-  it('bascule automatiquement Cyl > 9 vers Eng et calcule le surplus', () => {
+  it('bascule automatiquement Cyl >= 9 vers Eng et calcule le surplus', () => {
     const raw: EquipmentSparePart[] = [
       {
         id: 'gtg::L13250-251',
@@ -302,12 +302,26 @@ describe('equipmentSpareParts', () => {
         notes: '',
         code_article: 'L15000-120',
       },
+      {
+        id: 'gtg::L15000-130',
+        familyId: 'gtg',
+        manufacturerRef: 'L15000-130',
+        sectionNo: 'L15000',
+        subsystem: 'Liner',
+        itemNo: '130',
+        designation: 'Joint cylindre',
+        baseQtyType: 'Cyl',
+        baseQty: 9,
+        notes: '',
+        code_article: 'L15000-120',
+      },
     ];
 
     const normalized = normalizeEquipmentSparePartsBaseQty(raw, 9);
     expect(normalized.changed).toBe(true);
     expect(normalized.items[0].baseQtyType).toBe('Eng');
     expect(normalized.items[1].baseQtyType).toBe('Cyl');
+    expect(normalized.items[2].baseQtyType).toBe('Eng');
 
     const storeMap = new Map(
       SAMPLE_STORE.map((s) => [s.code_article.trim().toUpperCase(), s])
@@ -335,6 +349,7 @@ describe('equipmentSpareParts', () => {
       ['Section No.', 'Section Name', 'Item No.', 'Part No.', 'Description', "Q'ty / Cyl", "Q'ty / Engine"],
       ['L51000', 'Cylinder Head', '106', 'L51000-106', 'Joint de culasse', 1, ''],
       ['L22000', 'Lubricating Oil', '014', 'L22000-014', 'Boulon carter', '', 20],
+      ['L51000', 'Cylinder Head', '107', 'L51000-107', 'Bague 9 cyl', 9, ''],
     ];
     const ws = XLSX.utils.aoa_to_sheet(sheetData);
     XLSX.utils.book_append_sheet(wb, ws, 'Nomenclature');
@@ -346,6 +361,8 @@ describe('equipmentSpareParts', () => {
     expect(res.items[0].baseQty).toBe(1);
     expect(res.items[1].baseQtyType).toBe('Eng');
     expect(res.items[1].baseQty).toBe(20);
+    expect(res.items[2].baseQtyType).toBe('Eng');
+    expect(res.items[2].baseQty).toBe(9);
   });
 
   it('matche L13250-251 avec séparateurs variés, multi-candidats et sans faux positif', () => {

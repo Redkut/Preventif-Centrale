@@ -137,7 +137,7 @@ export function normalizeEquipmentSparePartsBaseQty(
 ): { items: EquipmentSparePart[]; changed: boolean } {
   let changed = false;
   const items = parts.map((part) => {
-    if (part.baseQtyType === 'Cyl' && part.baseQty > maxCylQty) {
+    if (part.baseQtyType === 'Cyl' && part.baseQty >= maxCylQty) {
       changed = true;
       return { ...part, baseQtyType: 'Eng' as BaseQtyType };
     }
@@ -436,7 +436,7 @@ export function parseEquipmentNomenclatureWorkbook(
       }
     }
 
-    if (baseQtyType === 'Cyl' && baseQty > 9) {
+    if (baseQtyType === 'Cyl' && baseQty >= 9) {
       baseQtyType = 'Eng';
     }
     const rawWeight =
