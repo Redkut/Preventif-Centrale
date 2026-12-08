@@ -563,7 +563,7 @@ export function EquipmentSparePartsView({
             className="btn btn-primary"
           >
             <Upload size={15} />
-            Importer Excel (Nomenclature)
+            Importer Excel
           </button>
           <button
             type="button"
@@ -713,7 +713,7 @@ export function EquipmentSparePartsView({
         {familyParts.length === 0 ? (
           <div className="gtg-empty">
             Aucune pièce importée pour <strong>{profile.label}</strong>. Clique sur{' '}
-            <strong>Importer Excel (Nomenclature)</strong> pour injecter la feuille
+            <strong>Importer Excel</strong> pour injecter la feuille
             Nomenclature.
           </div>
         ) : (
