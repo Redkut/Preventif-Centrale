@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import type ExcelJS from 'exceljs';
 import { matchNumericExpression } from './spareParts';
 import {
   BaseQtyType,
@@ -317,15 +317,50 @@ function detectHeaderRow(rows: unknown[][]): { rowIndex: number; cols: ColumnMap
   return null;
 }
 
-export function parseEquipmentNomenclatureWorkbook(
+function normalizeExcelCellValue(value: ExcelJS.CellValue): unknown {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'object') {
+    if ('result' in value && value.result !== undefined) {
+      return value.result ?? '';
+    }
+    if ('richText' in value && Array.isArray(value.richText)) {
+      return value.richText.map((part) => part.text).join('');
+    }
+    if ('text' in value && typeof value.text === 'string') {
+      return value.text;
+    }
+    if (value instanceof Date) {
+      return value.toISOString();
+    }
+  }
+  return value;
+}
+
+function worksheetToRows(sheet: ExcelJS.Worksheet): unknown[][] {
+  const rows: unknown[][] = [];
+  const rowCount = sheet.rowCount;
+  const colCount = sheet.columnCount;
+  for (let r = 1; r <= rowCount; r += 1) {
+    const row = sheet.getRow(r);
+    const out: unknown[] = [];
+    for (let c = 1; c <= colCount; c += 1) {
+      out.push(normalizeExcelCellValue(row.getCell(c).value));
+    }
+    rows.push(out);
+  }
+  return rows;
+}
+
+export async function parseEquipmentNomenclatureWorkbook(
   data: ArrayBuffer,
   familyId: EquipmentNomenclatureFamilyId,
   storeParts: SparePart[]
-): ParseEquipmentNomenclatureResult {
+): Promise<ParseEquipmentNomenclatureResult> {
   const errors: string[] = [];
-  let workbook: XLSX.WorkBook;
+  const { default: ExcelJS } = await import('exceljs');
+  const workbook = new ExcelJS.Workbook();
   try {
-    workbook = XLSX.read(data, { type: 'array' });
+    await workbook.xlsx.load(data);
   } catch (err) {
     return {
       items: [],
@@ -335,7 +370,8 @@ export function parseEquipmentNomenclatureWorkbook(
     };
   }
 
-  if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+  const worksheets = workbook.worksheets;
+  if (!worksheets || worksheets.length === 0) {
     return {
       items: [],
       sheetName: '',
@@ -344,28 +380,24 @@ export function parseEquipmentNomenclatureWorkbook(
     };
   }
 
-  let targetSheetName =
-    workbook.SheetNames.find((name) =>
-      normalizeHeader(name).includes('nomenclature')
-    ) || '';
+  let targetSheet = worksheets.find((ws) =>
+    normalizeHeader(ws.name).includes('nomenclature')
+  );
+  let targetSheetName = targetSheet?.name ?? '';
 
   let rows: unknown[][] = [];
   let headerMatch: { rowIndex: number; cols: ColumnMap } | null = null;
 
-  if (targetSheetName) {
-    const sheet = workbook.Sheets[targetSheetName];
-    rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' });
+  if (targetSheet) {
+    rows = worksheetToRows(targetSheet);
     headerMatch = detectHeaderRow(rows);
   } else {
-    for (const name of workbook.SheetNames) {
-      const sheet = workbook.Sheets[name];
-      const candidateRows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-        header: 1,
-        defval: '',
-      });
+    for (const sheet of worksheets) {
+      const candidateRows = worksheetToRows(sheet);
       const candidateHeader = detectHeaderRow(candidateRows);
       if (candidateHeader) {
-        targetSheetName = name;
+        targetSheet = sheet;
+        targetSheetName = sheet.name;
         rows = candidateRows;
         headerMatch = candidateHeader;
         break;
@@ -376,7 +408,7 @@ export function parseEquipmentNomenclatureWorkbook(
   if (!headerMatch) {
     return {
       items: [],
-      sheetName: targetSheetName || workbook.SheetNames[0],
+      sheetName: targetSheetName || worksheets[0].name,
       stats: { total: 0, matchedByCode: 0, matchedByDesc: 0, unmatched: 0 },
       errors: [
         'En-tête introuvable dans la feuille Nomenclature (colonnes attendues : Section No., Item No., Désignation).',

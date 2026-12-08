@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import {
   computeFleetQty,
   computeQtyPerUnit,
@@ -12,6 +12,16 @@ import {
   parseEquipmentNomenclatureWorkbook,
 } from './equipmentSpareParts';
 import { EquipmentSparePart, SparePart } from '../types/nocibe';
+
+async function buildWorkbookBuffer(sheetName: string, sheetData: unknown[][]): Promise<ArrayBuffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(sheetName);
+  sheetData.forEach((row) => ws.addRow(row));
+  const raw = await wb.xlsx.writeBuffer();
+  if (raw instanceof ArrayBuffer) return raw;
+  const view = new Uint8Array(raw as ArrayLike<number>);
+  return view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength);
+}
 
 const SAMPLE_STORE: SparePart[] = [
   {
@@ -41,8 +51,7 @@ const SAMPLE_STORE: SparePart[] = [
 ];
 
 describe('equipmentSpareParts', () => {
-  it('reconstitue la référence et matche le magasin (exact, description, vide)', () => {
-    const wb = XLSX.utils.book_new();
+  it('reconstitue la référence et matche le magasin (exact, description, vide)', async () => {
     const sheetData = [
       ['VOL. 1 - NOMENCLATURES COMPLÈTES MOTEUR 9H32/40'],
       [],
@@ -63,11 +72,8 @@ describe('equipmentSpareParts', () => {
       ['', 'L13250', 'Main/Thrust Bearings', '251', 'Main bearing', 'Eng', 10, '', 7.5, ''],
       ['TOTAL', '', '', '', 'Total pièces montées', '', '', '', '', ''],
     ];
-    const ws = XLSX.utils.aoa_to_sheet(sheetData);
-    XLSX.utils.book_append_sheet(wb, ws, 'Nomenclature');
-
-    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
-    const res = parseEquipmentNomenclatureWorkbook(buf, 'gtg', SAMPLE_STORE);
+    const buf = await buildWorkbookBuffer('Nomenclature', sheetData);
+    const res = await parseEquipmentNomenclatureWorkbook(buf, 'gtg', SAMPLE_STORE);
 
     expect(res.errors).toEqual([]);
     expect(res.sheetName).toBe('Nomenclature');
@@ -343,19 +349,16 @@ describe('equipmentSpareParts', () => {
     expect(filteredSurplus).toHaveLength(1);
   });
 
-  it('supporte les colonnes séparées Q\'ty / Cyl et Q\'ty / Engine à l\'import Excel', () => {
-    const wb = XLSX.utils.book_new();
+  it('supporte les colonnes séparées Q\'ty / Cyl et Q\'ty / Engine à l\'import Excel', async () => {
     const sheetData = [
       ['Section No.', 'Section Name', 'Item No.', 'Part No.', 'Description', "Q'ty / Cyl", "Q'ty / Engine"],
       ['L51000', 'Cylinder Head', '106', 'L51000-106', 'Joint de culasse', 1, ''],
       ['L22000', 'Lubricating Oil', '014', 'L22000-014', 'Boulon carter', '', 20],
       ['L51000', 'Cylinder Head', '107', 'L51000-107', 'Bague 9 cyl', 9, ''],
     ];
-    const ws = XLSX.utils.aoa_to_sheet(sheetData);
-    XLSX.utils.book_append_sheet(wb, ws, 'Nomenclature');
-    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    const buf = await buildWorkbookBuffer('Nomenclature', sheetData);
 
-    const res = parseEquipmentNomenclatureWorkbook(buf, 'gtg', SAMPLE_STORE);
+    const res = await parseEquipmentNomenclatureWorkbook(buf, 'gtg', SAMPLE_STORE);
     expect(res.errors).toEqual([]);
     expect(res.items[0].baseQtyType).toBe('Cyl');
     expect(res.items[0].baseQty).toBe(1);
