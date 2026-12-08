@@ -43,8 +43,8 @@ jobs:
         run: npx tsc --noEmit
       - name: Unit tests
         run: npm test
-      - name: Security audit (runtime critical)
-        run: npm audit --omit=dev --audit-level=critical
+      - name: Security audit (runtime high+)
+        run: npm audit --omit=dev --audit-level=high
       - name: Build
         run: npm run build
       - name: Setup Pages
