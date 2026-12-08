@@ -79,31 +79,58 @@ export const PdfReportPage: React.FC<Props> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [pendingImport, confirmResetOpen]);
 
-  const signatoryRows = parseSignatories(data.profile.signatories);
+  const [signatoryRows, setSignatoryRows] = useState<SignatoryRow[]>(() =>
+    parseSignatories(data.profile.signatories)
+  );
+  const [signatoryPipeError, setSignatoryPipeError] = useState<string | null>(null);
+  const lastSerializedRef = useRef<string>(
+    JSON.stringify(data.profile.signatories)
+  );
+
+  useEffect(() => {
+    const incoming = JSON.stringify(data.profile.signatories);
+    if (incoming !== lastSerializedRef.current) {
+      lastSerializedRef.current = incoming;
+      setSignatoryRows(parseSignatories(data.profile.signatories));
+    }
+  }, [data.profile.signatories]);
+
+  const commitSignatories = (nextRows: SignatoryRow[]) => {
+    const serialized = serializeSignatories(nextRows);
+    lastSerializedRef.current = JSON.stringify(serialized);
+    setSignatoryRows(nextRows);
+    onUpdateProfile({
+      ...data.profile,
+      signatories: serialized,
+    });
+  };
 
   const updateSignatory = (index: number, patch: Partial<SignatoryRow>) => {
+    const hasPipe =
+      (patch.role !== undefined && patch.role.includes('|')) ||
+      (patch.name !== undefined && patch.name.includes('|'));
+    if (hasPipe) {
+      setSignatoryPipeError(
+        'Le caractère « | » n’est pas autorisé dans les champs Rôle ou Nom.'
+      );
+      return;
+    }
+    setSignatoryPipeError(null);
     const next = signatoryRows.map((row, i) =>
       i === index ? { ...row, ...patch } : row
     );
-    onUpdateProfile({
-      ...data.profile,
-      signatories: serializeSignatories(next),
-    });
+    commitSignatories(next);
   };
 
   const addSignatory = () => {
-    onUpdateProfile({
-      ...data.profile,
-      signatories: [...data.profile.signatories, 'Rôle|Nom'],
-    });
+    setSignatoryPipeError(null);
+    setSignatoryRows((prev) => [...prev, { role: '', name: '' }]);
   };
 
   const removeSignatory = (index: number) => {
+    setSignatoryPipeError(null);
     const next = signatoryRows.filter((_, i) => i !== index);
-    onUpdateProfile({
-      ...data.profile,
-      signatories: serializeSignatories(next),
-    });
+    commitSignatories(next);
   };
 
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -226,7 +253,7 @@ export const PdfReportPage: React.FC<Props> = ({
             }
           />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div className="grid-2-gap-10">
           <div className="field">
             <label htmlFor="pdf-start-year">Année début planning</label>
             <input
@@ -259,14 +286,11 @@ export const PdfReportPage: React.FC<Props> = ({
 
         <div className="field">
           <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 6,
-            }}
+            className="row-between-mb-6"
           >
-            <label style={{ marginBottom: 0 }}>Signataires</label>
+            <span className="field-group-label">
+              Signataires
+            </span>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
@@ -275,16 +299,11 @@ export const PdfReportPage: React.FC<Props> = ({
               <Plus size={13} /> Ajouter un signataire
             </button>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="stack-8">
             {signatoryRows.map((row, idx) => (
               <div
                 key={`sig_${idx}`}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr auto',
-                  gap: 8,
-                  alignItems: 'center',
-                }}
+                className="signatory-row-grid"
               >
                 <input
                   type="text"
@@ -311,6 +330,11 @@ export const PdfReportPage: React.FC<Props> = ({
                 </button>
               </div>
             ))}
+            {signatoryPipeError && (
+              <div className="tier-validation-warn" role="alert">
+                {signatoryPipeError}
+              </div>
+            )}
           </div>
         </div>
 
@@ -334,7 +358,7 @@ export const PdfReportPage: React.FC<Props> = ({
           />
         </div>
 
-        <div style={{ display: 'grid', gap: 10, margin: '14px 0 18px', fontSize: 13.5 }}>
+        <div className="pdf-options-grid">
           <label>
             <input
               type="checkbox"
@@ -402,10 +426,10 @@ export const PdfReportPage: React.FC<Props> = ({
 
       <div className="card">
         <h3>Sauvegarde & Transfert des données</h3>
-        <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 14 }}>
+        <p className="text-muted-13-mb">
           Les données sont enregistrées automatiquement dans votre navigateur. Exportez un fichier JSON pour les transférer vers un autre appareil.
         </p>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+        <div className="row-wrap-10">
           <button className="btn btn-ghost" onClick={() => exportStoreJson(data)}>
             <Download size={16} /> Exporter JSON
           </button>
@@ -419,7 +443,7 @@ export const PdfReportPage: React.FC<Props> = ({
             ref={fileRef}
             type="file"
             accept="application/json"
-            style={{ display: 'none' }}
+            className="hidden-input"
             onChange={handleImport}
           />
           <button
@@ -443,8 +467,8 @@ export const PdfReportPage: React.FC<Props> = ({
             aria-label="Confirmer l'import JSON"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 style={{ marginBottom: 8 }}>Confirmer l&apos;import de sauvegarde</h3>
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>
+            <h3 className="mb-8">Confirmer l&apos;import de sauvegarde</h3>
+            <p className="text-muted-sm">
               Cette opération va remplacer les données actuelles par le contenu validé de{' '}
               <strong>{pendingImport.fileName}</strong> :
             </p>
@@ -493,8 +517,8 @@ export const PdfReportPage: React.FC<Props> = ({
             aria-label="Confirmer la réinitialisation"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 style={{ marginBottom: 8 }}>Réinitialiser les données</h3>
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>
+            <h3 className="mb-8">Réinitialiser les données</h3>
+            <p className="text-muted-sm">
               Voulez-vous vraiment réinitialiser l&apos;application aux données initiales NOCIBE ? Cette action remplacera l&apos;état local actuel.
             </p>
             <div className="modal-actions">

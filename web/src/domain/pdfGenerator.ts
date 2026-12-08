@@ -157,6 +157,9 @@ export function generateNocibePdf(
             } else if (cell.cellType === 'INTERMEDIATE') {
               hookData.cell.styles.fillColor = [3, 105, 161];
               hookData.cell.styles.textColor = [255, 255, 255];
+            } else if (cell.cellType === 'MINOR') {
+              hookData.cell.styles.fillColor = [124, 58, 237];
+              hookData.cell.styles.textColor = [255, 255, 255];
             }
           }
         },
@@ -231,10 +234,14 @@ export function generateNocibePdf(
   doc.text(`Diffusion : ${profile.diffusionList.join(' • ')}`, 14, currentY);
   currentY += 6;
   doc.setFontSize(9);
-  profile.signatories.forEach((sig, idx) => {
-    const [role, name] = sig.split('|');
-    doc.text(`${role || ''} : ${name || ''}`, 14, currentY + idx * 5);
-  });
+  profile.signatories
+    .filter((sig) => sig.trim() !== '' && sig.trim() !== '|')
+    .forEach((sig, idx) => {
+      const sepIdx = sig.indexOf('|');
+      const role = sepIdx === -1 ? sig.trim() : sig.slice(0, sepIdx).trim();
+      const name = sepIdx === -1 ? '' : sig.slice(sepIdx + 1).replace(/\|/g, ' ').trim();
+      doc.text(`${role} : ${name}`, 14, currentY + idx * 5);
+    });
 
   const safeDate = options.reportDate.replace(/\//g, '-');
   doc.save(`Rapport_NOCIBE_${safeDate}.pdf`);

@@ -9,6 +9,9 @@ export const DEFAULT_CHROME_PATH =
 export function resolveChromePath() {
   const candidates = [
     process.env.E2E_CHROME_PATH,
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
     DEFAULT_CHROME_PATH,
     process.env.LOCALAPPDATA
       ? path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe')

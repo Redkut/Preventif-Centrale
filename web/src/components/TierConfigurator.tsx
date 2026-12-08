@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   formatHours,
@@ -81,6 +81,7 @@ export const TierConfigurator: React.FC<TierConfiguratorProps> = ({
   tiers,
   onChange,
 }) => {
+  const idPrefix = useId();
   const [rows, setRows] = useState<MaintenanceTierConfig[]>(() =>
     tiers.length > 0 ? tiers : getEffectiveMaintenanceTiers(equipment)
   );
@@ -189,22 +190,17 @@ export const TierConfigurator: React.FC<TierConfiguratorProps> = ({
           const invalidHours =
             !Number.isFinite(tier.intervalHours) || tier.intervalHours <= 0;
           const invalidLabel = tier.gammeLabel.trim().length === 0;
+          const rowId = `${idPrefix}-${tier.id || idx}`;
           return (
             <div
               className="tier-row"
               key={tier.id || `tier_${idx}`}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-                padding: '10px 0',
-                borderBottom: '1px solid var(--border, rgba(128,128,128,0.25))',
-              }}
             >
               <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-                <div className="tier-field tier-field-gamme" style={{ flex: 1, minWidth: 0 }}>
-                  <label>Gamme constructeur / libellé</label>
+                <div className="tier-field tier-field-gamme">
+                  <label htmlFor={`${rowId}-gamme`}>Gamme constructeur / libellé</label>
                   <input
+                    id={`${rowId}-gamme`}
                     type="text"
                     aria-label={`Gamme palier ${idx + 1}`}
                     className={invalidLabel ? 'input-invalid' : ''}
@@ -238,8 +234,9 @@ export const TierConfigurator: React.FC<TierConfiguratorProps> = ({
                 }}
               >
                 <div className="tier-field" style={{ minWidth: 0 }}>
-                  <label>Seuil (h)</label>
+                  <label htmlFor={`${rowId}-hours`}>Seuil (h)</label>
                   <input
+                    id={`${rowId}-hours`}
                     type="number"
                     min={1}
                     step={100}
@@ -257,8 +254,9 @@ export const TierConfigurator: React.FC<TierConfiguratorProps> = ({
                   />
                 </div>
                 <div className="tier-field" style={{ minWidth: 0 }}>
-                  <label>Type</label>
+                  <label htmlFor={`${rowId}-type`}>Type</label>
                   <select
+                    id={`${rowId}-type`}
                     style={{ width: '100%', boxSizing: 'border-box' }}
                     aria-label={`Type palier ${idx + 1}`}
                     value={tier.tierType}

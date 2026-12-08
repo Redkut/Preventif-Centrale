@@ -43,10 +43,16 @@ jobs:
         run: npx tsc --noEmit
       - name: Unit tests
         run: npm test
-      - name: Security audit (runtime critical)
-        run: npm audit --omit=dev --audit-level=critical
+      - name: Security audit (runtime high+)
+        run: npm audit --omit=dev --audit-level=high
       - name: Build
         run: npm run build
+      - name: Install E2E dependencies
+        working-directory: web/e2e
+        run: npm ci
+      - name: E2E tests (Playwright)
+        working-directory: web/e2e
+        run: npm run test:smoke
       - name: Setup Pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5

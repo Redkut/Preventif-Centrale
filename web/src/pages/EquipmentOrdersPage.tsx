@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { TierConfigurator } from '../components/TierConfigurator';
 import { TurboUnitsPanel } from '../components/TurboUnitsPanel';
@@ -43,6 +43,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
   onDeleteDefect,
   onSaveTurboUnits,
 }) => {
+  const idPrefix = useId();
   const [subTab, setSubTab] = useState<'equipments' | 'turbos' | 'orders' | 'defects'>('equipments');
   const [search, setSearch] = useState('');
   const [familyFilter, setFamilyFilter] = useState<'ALL' | EquipmentCategory>('ALL');
@@ -61,7 +62,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
           <h2>Équipements, Commandes DA & Défauts</h2>
           <p>Cliquez sur n'importe quelle ligne pour la modifier ou en ajouter une nouvelle</p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="row-gap-8">
           {subTab === 'equipments' && (
             <button
               className="btn btn-primary"
@@ -172,22 +173,13 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
 
       {subTab !== 'turbos' && (
       <>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+      <div className="row-wrap-10-mb">
         <input
           type="text"
           placeholder="Rechercher par code, nom, DA, défaut..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={{
-            flex: '1 1 240px',
-            maxWidth: 360,
-            padding: '9px 11px',
-            borderRadius: 8,
-            border: '1px solid var(--border)',
-            background: 'var(--card)',
-            color: 'var(--text)',
-            fontSize: 13.5,
-          }}
+          className="search-input-flex"
         />
         {subTab === 'equipments' && (
           <>
@@ -196,14 +188,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               onChange={(e) =>
                 setFamilyFilter(e.target.value as 'ALL' | EquipmentCategory)
               }
-              style={{
-                padding: '9px 11px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--card)',
-                color: 'var(--text)',
-                fontSize: 13,
-              }}
+              className="input-card-sm"
             >
               <option value="ALL">Toutes familles</option>
               {(Object.keys(EQUIPMENT_CATEGORY_LABELS) as EquipmentCategory[]).map(
@@ -219,14 +204,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               onChange={(e) =>
                 setStatusFilter(e.target.value as 'ALL' | EquipmentStatus)
               }
-              style={{
-                padding: '9px 11px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--card)',
-                color: 'var(--text)',
-                fontSize: 13,
-              }}
+              className="input-card-sm"
             >
               <option value="ALL">Tous statuts</option>
               {(Object.keys(EQUIPMENT_STATUS_LABELS) as EquipmentStatus[]).map(
@@ -275,7 +253,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   .map((eq) => (
                     <tr
                       key={eq.id}
-                      style={{ cursor: 'pointer' }}
+                      className="cursor-pointer"
                       onClick={() => setEditingEquipment({ ...eq })}
                     >
                       <td>
@@ -302,7 +280,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                           {eq.lastMajorHours > 0 ? formatHours(eq.lastMajorHours) : '—'}
                         </div>
                         {eq.lastMaintenanceDate && (
-                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          <div className="text-muted-xs">
                             {eq.lastMaintenanceDate}
                           </div>
                         )}
@@ -310,8 +288,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                       <td>{eq.observationText}</td>
                       <td onClick={(e) => e.stopPropagation()}>
                         <button
-                          className="btn btn-danger"
-                          style={{ padding: '5px 8px' }}
+                          className="btn btn-danger cell-pad-xs"
                           onClick={() => setPendingDeleteEquipment(eq)}
                           title="Supprimer"
                           aria-label={`Supprimer l'équipement ${eq.code}`}
@@ -352,7 +329,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   .map((po) => (
                     <tr
                       key={po.id}
-                      style={{ cursor: 'pointer' }}
+                      className="cursor-pointer"
                       onClick={() => setEditingOrder({ ...po })}
                     >
                       <td>
@@ -368,8 +345,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                       </td>
                       <td onClick={(e) => e.stopPropagation()}>
                         <button
-                          className="btn btn-danger"
-                          style={{ padding: '5px 8px' }}
+                          className="btn btn-danger cell-pad-xs"
                           onClick={() => onDeleteOrder(po.id)}
                           title="Supprimer"
                         >
@@ -409,7 +385,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   .map((d) => (
                     <tr
                       key={d.id}
-                      style={{ cursor: 'pointer' }}
+                      className="cursor-pointer"
                       onClick={() => setEditingDefect({ ...d })}
                     >
                       <td>
@@ -433,8 +409,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                       </td>
                       <td onClick={(e) => e.stopPropagation()}>
                         <button
-                          className="btn btn-danger"
-                          style={{ padding: '5px 8px' }}
+                          className="btn btn-danger cell-pad-xs"
                           onClick={() => onDeleteDefect(d.id)}
                           title="Supprimer"
                         >
@@ -463,8 +438,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               <h3>{editingEquipment.code ? `Modifier ${editingEquipment.code}` : 'Nouvel équipement'}</h3>
               <button
                 type="button"
-                className="btn btn-ghost"
-                style={{ padding: '4px 10px', fontSize: 16, lineHeight: 1 }}
+                className="btn btn-ghost modal-close-btn"
                 onClick={() => setEditingEquipment(null)}
                 aria-label="Fermer"
               >
@@ -474,8 +448,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
             <div className="modal-body">
               <div className="modal-grid-2">
                 <div className="field">
-                  <label>Code</label>
+                  <label htmlFor={`${idPrefix}-eq-code`}>Code</label>
                   <input
+                    id={`${idPrefix}-eq-code`}
                     type="text"
                     value={editingEquipment.code}
                     onChange={(e) =>
@@ -485,8 +460,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   />
                 </div>
                 <div className="field">
-                  <label>Nom</label>
+                  <label htmlFor={`${idPrefix}-eq-name`}>Nom</label>
                   <input
+                    id={`${idPrefix}-eq-name`}
                     type="text"
                     value={editingEquipment.name}
                     onChange={(e) =>
@@ -496,8 +472,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   />
                 </div>
                 <div className="field">
-                  <label>Statut</label>
+                  <label htmlFor={`${idPrefix}-eq-status`}>Statut</label>
                   <select
+                    id={`${idPrefix}-eq-status`}
                     value={editingEquipment.status}
                     onChange={(e) =>
                       setEditingEquipment({
@@ -516,8 +493,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   </select>
                 </div>
                 <div className="field">
-                  <label>Catégorie</label>
+                  <label htmlFor={`${idPrefix}-eq-category`}>Catégorie</label>
                   <select
+                    id={`${idPrefix}-eq-category`}
                     value={editingEquipment.category}
                     onChange={(e) =>
                       setEditingEquipment({
@@ -536,8 +514,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   </select>
                 </div>
                 <div className="field">
-                  <label>Heures actuelles</label>
+                  <label htmlFor={`${idPrefix}-eq-hours`}>Heures actuelles</label>
                   <input
+                    id={`${idPrefix}-eq-hours`}
                     type="number"
                     step="0.01"
                     value={editingEquipment.currentHours}
@@ -550,8 +529,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   />
                 </div>
                 <div className="field">
-                  <label>Moyenne mensuelle (h/mois)</label>
+                  <label htmlFor={`${idPrefix}-eq-monthly`}>Moyenne mensuelle (h/mois)</label>
                   <input
+                    id={`${idPrefix}-eq-monthly`}
                     type="number"
                     step="1"
                     value={editingEquipment.monthlyAvgHours}
@@ -564,8 +544,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   />
                 </div>
                 <div className="field">
-                  <label>Heures dernière révision majeure</label>
+                  <label htmlFor={`${idPrefix}-eq-last-major`}>Heures dernière révision majeure</label>
                   <input
+                    id={`${idPrefix}-eq-last-major`}
                     type="number"
                     step="1"
                     value={editingEquipment.lastMajorHours}
@@ -578,8 +559,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   />
                 </div>
                 <div className="field">
-                  <label>Date dernière maintenance</label>
+                  <label htmlFor={`${idPrefix}-eq-last-date`}>Date dernière maintenance</label>
                   <input
+                    id={`${idPrefix}-eq-last-date`}
                     type="text"
                     value={editingEquipment.lastMaintenanceDate ?? ''}
                     onChange={(e) =>
@@ -593,7 +575,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                 </div>
               </div>
               <div className="field">
-                <label>Paliers de maintenance configurables (Cycle)</label>
+                <span className="field-group-label">
+                  Paliers de maintenance configurables (Cycle)
+                </span>
                 <TierConfigurator
                   equipment={editingEquipment}
                   tiers={getEffectiveMaintenanceTiers(editingEquipment)}
@@ -616,8 +600,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               </div>
               <div className="modal-grid-2">
                 <div className="field">
-                  <label>Défaut</label>
+                  <label htmlFor={`${idPrefix}-eq-defect`}>Défaut</label>
                   <input
+                    id={`${idPrefix}-eq-defect`}
                     type="text"
                     value={editingEquipment.defectText}
                     onChange={(e) =>
@@ -629,8 +614,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   />
                 </div>
                 <div className="field">
-                  <label>Référence commande liée (DA / LC)</label>
+                  <label htmlFor={`${idPrefix}-eq-order-ref`}>Référence commande liée (DA / LC)</label>
                   <input
+                    id={`${idPrefix}-eq-order-ref`}
                     type="text"
                     value={editingEquipment.linkedOrderRef}
                     onChange={(e) =>
@@ -644,8 +630,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               </div>
               <div className="modal-grid-2">
                 <div className="field">
-                  <label>Solution / Action</label>
+                  <label htmlFor={`${idPrefix}-eq-solution`}>Solution / Action</label>
                   <textarea
+                    id={`${idPrefix}-eq-solution`}
                     rows={2}
                     value={editingEquipment.solutionText}
                     onChange={(e) =>
@@ -657,8 +644,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   />
                 </div>
                 <div className="field">
-                  <label>Observation</label>
+                  <label htmlFor={`${idPrefix}-eq-observation`}>Observation</label>
                   <textarea
+                    id={`${idPrefix}-eq-observation`}
                     rows={2}
                     value={editingEquipment.observationText}
                     onChange={(e) =>
@@ -670,7 +658,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   />
                 </div>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, margin: '6px 0', fontSize: 13 }}>
+              <div className="modal-checkbox-row">
                 <label>
                   <input
                     type="checkbox"
@@ -740,8 +728,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
           >
             <h3>{editingOrder.daNumber ? `Modifier ${editingOrder.daNumber}` : "Nouvelle Demande d'Achat (DA)"}</h3>
             <div className="field">
-              <label>N° DA</label>
+              <label htmlFor={`${idPrefix}-po-da`}>N° DA</label>
               <input
+                id={`${idPrefix}-po-da`}
                 type="text"
                 value={editingOrder.daNumber}
                 onChange={(e) =>
@@ -751,8 +740,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               />
             </div>
             <div className="field">
-              <label>N° LC (optionnel)</label>
+              <label htmlFor={`${idPrefix}-po-lc`}>N° LC (optionnel)</label>
               <input
+                id={`${idPrefix}-po-lc`}
                 type="text"
                 value={editingOrder.lcNumber}
                 onChange={(e) =>
@@ -761,8 +751,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               />
             </div>
             <div className="field">
-              <label>Désignation</label>
+              <label htmlFor={`${idPrefix}-po-designation`}>Désignation</label>
               <input
+                id={`${idPrefix}-po-designation`}
                 type="text"
                 value={editingOrder.designation}
                 onChange={(e) =>
@@ -772,8 +763,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               />
             </div>
             <div className="field">
-              <label>Équipement concerné</label>
+              <label htmlFor={`${idPrefix}-po-equipment`}>Équipement concerné</label>
               <input
+                id={`${idPrefix}-po-equipment`}
                 type="text"
                 value={editingOrder.linkedEquipment}
                 onChange={(e) =>
@@ -785,8 +777,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               />
             </div>
             <div className="field">
-              <label>Statut</label>
+              <label htmlFor={`${idPrefix}-po-status`}>Statut</label>
               <select
+                id={`${idPrefix}-po-status`}
                 value={editingOrder.status}
                 onChange={(e) =>
                   setEditingOrder({
@@ -803,8 +796,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               </select>
             </div>
             <div className="field">
-              <label>Observation</label>
+              <label htmlFor={`${idPrefix}-po-observation`}>Observation</label>
               <input
+                id={`${idPrefix}-po-observation`}
                 type="text"
                 value={editingOrder.observation}
                 onChange={(e) =>
@@ -843,8 +837,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
           >
             <h3>{editingDefect.equipmentName ? `Défaut — ${editingDefect.equipmentName}` : 'Signaler un défaut'}</h3>
             <div className="field">
-              <label>Équipement</label>
+              <label htmlFor={`${idPrefix}-def-equipment`}>Équipement</label>
               <input
+                id={`${idPrefix}-def-equipment`}
                 type="text"
                 value={editingDefect.equipmentName}
                 onChange={(e) =>
@@ -857,8 +852,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               />
             </div>
             <div className="field">
-              <label>Description</label>
+              <label htmlFor={`${idPrefix}-def-description`}>Description</label>
               <textarea
+                id={`${idPrefix}-def-description`}
                 rows={3}
                 value={editingDefect.description}
                 onChange={(e) =>
@@ -871,8 +867,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               />
             </div>
             <div className="field">
-              <label>Service responsable</label>
+              <label htmlFor={`${idPrefix}-def-service`}>Service responsable</label>
               <input
+                id={`${idPrefix}-def-service`}
                 type="text"
                 value={editingDefect.service}
                 onChange={(e) =>
@@ -884,8 +881,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               />
             </div>
             <div className="field">
-              <label>Date observée</label>
+              <label htmlFor={`${idPrefix}-def-date`}>Date observée</label>
               <input
+                id={`${idPrefix}-def-date`}
                 type="text"
                 value={editingDefect.observedDate}
                 onChange={(e) =>
@@ -897,8 +895,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               />
             </div>
             <div className="field">
-              <label>Statut</label>
+              <label htmlFor={`${idPrefix}-def-status`}>Statut</label>
               <select
+                id={`${idPrefix}-def-status`}
                 value={editingDefect.status}
                 onChange={(e) =>
                   setEditingDefect({
@@ -915,8 +914,9 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               </select>
             </div>
             <div className="field">
-              <label>Observation</label>
+              <label htmlFor={`${idPrefix}-def-observation`}>Observation</label>
               <input
+                id={`${idPrefix}-def-observation`}
                 type="text"
                 value={editingDefect.observation}
                 onChange={(e) =>
@@ -957,8 +957,8 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
             aria-label="Confirmer la suppression de l'équipement"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 style={{ marginBottom: 8 }}>Supprimer l&apos;équipement</h3>
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>
+            <h3 className="mb-8">Supprimer l&apos;équipement</h3>
+            <p className="text-muted-sm">
               Voulez-vous vraiment supprimer l&apos;équipement{' '}
               <strong>{pendingDeleteEquipment.code}</strong> ({pendingDeleteEquipment.name}) ?
             </p>
