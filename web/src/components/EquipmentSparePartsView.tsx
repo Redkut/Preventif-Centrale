@@ -711,16 +711,16 @@ export function EquipmentSparePartsView({
         </div>
 
         {familyParts.length === 0 ? (
-          <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div className="gtg-empty">
             Aucune pièce importée pour <strong>{profile.label}</strong>. Clique sur{' '}
             <strong>Importer Excel (Nomenclature)</strong> pour injecter la feuille
             Nomenclature.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+          <div className="gtg-table-wrap">
+            <table className="gtg-table">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 uppercase text-[11px]">
+                <tr className="gtg-head-row">
                   {(
                     [
                       ['manufacturerRef', 'Réf. Constructeur'],
@@ -739,7 +739,7 @@ export function EquipmentSparePartsView({
                     <th
                       key={key}
                       onClick={() => handleSort(key)}
-                      className="py-2.5 px-2 cursor-pointer select-none whitespace-nowrap"
+                      className="gtg-th-sort"
                     >
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                         {label}
@@ -747,11 +747,11 @@ export function EquipmentSparePartsView({
                       </span>
                     </th>
                   ))}
-                  <th className="py-2.5 px-2">Statut</th>
-                  <th className="py-2.5 px-2 text-right">Actions</th>
+                  <th className="gtg-th">Statut</th>
+                  <th className="gtg-th gtg-th-right">Actions</th>
                 </tr>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40">
-                  <th className="py-1.5 px-2">
+                <tr className="gtg-filter-row">
+                  <th className="gtg-th-filter">
                     <input
                       type="text"
                       value={filters.manufacturerRef}
@@ -760,7 +760,7 @@ export function EquipmentSparePartsView({
                       style={filterInputStyle}
                     />
                   </th>
-                  <th className="py-1.5 px-2">
+                  <th className="gtg-th-filter">
                     <select
                       value={filters.sectionNo}
                       onChange={(e) => updateFilter('sectionNo', e.target.value)}
@@ -774,7 +774,7 @@ export function EquipmentSparePartsView({
                       ))}
                     </select>
                   </th>
-                  <th className="py-1.5 px-2">
+                  <th className="gtg-th-filter">
                     <input
                       type="text"
                       value={filters.designation}
@@ -783,7 +783,7 @@ export function EquipmentSparePartsView({
                       style={{ ...filterInputStyle, minWidth: 150 }}
                     />
                   </th>
-                  <th className="py-1.5 px-2">
+                  <th className="gtg-th-filter">
                     <select
                       value={filters.baseQtyType}
                       onChange={(e) =>
@@ -796,7 +796,7 @@ export function EquipmentSparePartsView({
                       <option value="Eng">Eng</option>
                     </select>
                   </th>
-                  <th className="py-1.5 px-2">
+                  <th className="gtg-th-filter">
                     <input
                       type="text"
                       value={filters.qtyInstalled}
@@ -806,7 +806,7 @@ export function EquipmentSparePartsView({
                       style={{ ...filterInputStyle, textAlign: 'right', minWidth: 70 }}
                     />
                   </th>
-                  <th className="py-1.5 px-2">
+                  <th className="gtg-th-filter">
                     <input
                       type="text"
                       value={filters.fleetQty}
@@ -816,7 +816,7 @@ export function EquipmentSparePartsView({
                       style={{ ...filterInputStyle, textAlign: 'right', minWidth: 70 }}
                     />
                   </th>
-                  <th className="py-1.5 px-2">
+                  <th className="gtg-th-filter">
                     <input
                       type="text"
                       value={filters.code_article}
@@ -825,7 +825,7 @@ export function EquipmentSparePartsView({
                       style={filterInputStyle}
                     />
                   </th>
-                  <th className="py-1.5 px-2">
+                  <th className="gtg-th-filter">
                     <input
                       type="text"
                       value={filters.qte_dispo}
@@ -835,7 +835,7 @@ export function EquipmentSparePartsView({
                       style={{ ...filterInputStyle, textAlign: 'right', minWidth: 70 }}
                     />
                   </th>
-                  <th className="py-1.5 px-2">
+                  <th className="gtg-th-filter">
                     <input
                       type="text"
                       value={filters.en_da_cmd}
@@ -845,7 +845,7 @@ export function EquipmentSparePartsView({
                       style={{ ...filterInputStyle, textAlign: 'right', minWidth: 70 }}
                     />
                   </th>
-                  <th className="py-1.5 px-2">
+                  <th className="gtg-th-filter">
                     <input
                       type="text"
                       value={filters.toOrder}
@@ -855,7 +855,7 @@ export function EquipmentSparePartsView({
                       style={{ ...filterInputStyle, textAlign: 'right', minWidth: 70 }}
                     />
                   </th>
-                  <th className="py-1.5 px-2">
+                  <th className="gtg-th-filter">
                     <input
                       type="text"
                       value={filters.surplus}
@@ -865,7 +865,7 @@ export function EquipmentSparePartsView({
                       style={{ ...filterInputStyle, textAlign: 'right', minWidth: 70 }}
                     />
                   </th>
-                  <th className="py-1.5 px-2">
+                  <th className="gtg-th-filter">
                     <select
                       value={filters.status}
                       onChange={(e) =>
@@ -883,16 +883,13 @@ export function EquipmentSparePartsView({
                       <option value="EN_COMMANDE">En DA / En commande</option>
                     </select>
                   </th>
-                  <th className="py-1.5 px-2" />
+                  <th className="gtg-th-filter" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody>
                 {pagedParts.length === 0 ? (
                   <tr>
-                    <td
-                      colSpan={13}
-                      className="py-8 text-center text-sm text-slate-500 dark:text-slate-400"
-                    >
+                    <td colSpan={13} className="gtg-empty">
                       Aucune pièce ne correspond aux filtres actifs.
                     </td>
                   </tr>
@@ -918,26 +915,26 @@ export function EquipmentSparePartsView({
                   );
 
                   let statusBadge = (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-semibold">
+                    <span className="gtg-badge gtg-badge-neutral">
                       Non référencé
                     </span>
                   );
                   if (storePart) {
                     if (storePart.qte_dispo >= needed) {
                       statusBadge = (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 font-semibold">
+                        <span className="gtg-badge gtg-badge-success">
                           Couvert
                         </span>
                       );
                     } else if (storePart.qte_dispo <= 0) {
                       statusBadge = (
-                        <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300 font-semibold">
+                        <span className="gtg-badge gtg-badge-danger">
                           Rupture (0)
                         </span>
                       );
                     } else {
                       statusBadge = (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 font-semibold">
+                        <span className="gtg-badge gtg-badge-warning">
                           Partiel ({storePart.qte_dispo}/{needed})
                         </span>
                       );
@@ -945,44 +942,41 @@ export function EquipmentSparePartsView({
                   }
 
                   return (
-                    <tr
-                      key={part.id}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                    >
-                      <td className="py-2 px-2 font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                    <tr key={part.id}>
+                      <td className="gtg-mono gtg-nowrap">
                         {part.manufacturerRef}
                       </td>
-                      <td className="py-2 px-2">
-                        <div className="font-semibold text-slate-800 dark:text-slate-200">
+                      <td>
+                        <div className="gtg-bold">
                           {part.sectionNo || '—'}
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate max-w-[200px]">
+                        <div className="gtg-subtext gtg-truncate">
                           {part.subsystem}
                         </div>
                       </td>
-                      <td className="py-2 px-2 text-slate-800 dark:text-slate-200">
+                      <td>
                         <div>{part.designation}</div>
                         {part.notes && (
-                          <div className="text-[11px] text-slate-500">
+                          <div className="gtg-subtext">
                             {part.notes}
                           </div>
                         )}
                       </td>
-                      <td className="py-2 px-2 whitespace-nowrap">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono">
+                      <td className="gtg-nowrap">
+                        <span className="gtg-base-chip">
                           {part.baseQtyType} × {part.baseQty}
                         </span>
                       </td>
-                      <td className="py-2 px-2 font-bold text-slate-900 dark:text-slate-100">
+                      <td className="gtg-bold">
                         {qtyInstalled}
                       </td>
-                      <td className="py-2 px-2 font-bold text-slate-900 dark:text-slate-100">
+                      <td className="gtg-bold">
                         {needed}
                       </td>
-                      <td className="py-2 px-2 whitespace-nowrap">
+                      <td className="gtg-nowrap">
                         {part.code_article ? (
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono font-semibold text-teal-700 dark:text-teal-300">
+                          <div className="gtg-link-wrap">
+                            <span className="gtg-link-code">
                               {part.code_article}
                             </span>
                             <button
@@ -991,7 +985,7 @@ export function EquipmentSparePartsView({
                                 setModalSearch('');
                                 setLinkingPart(part);
                               }}
-                              className="text-[11px] px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              className="gtg-btn-mini"
                               title="Modifier le lien magasin"
                             >
                               Modifier
@@ -1004,47 +998,48 @@ export function EquipmentSparePartsView({
                               setModalSearch('');
                               setLinkingPart(part);
                             }}
-                            className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100"
+                            className="gtg-btn-link"
                           >
-                            <Link2 className="w-3 h-3" />
+                            <Link2 size={12} />
                             Lier
                           </button>
                         )}
                       </td>
-                      <td className="py-2 px-2 font-semibold">
+                      <td className="gtg-bold">
                         {storePart ? storePart.qte_dispo : '—'}
                       </td>
-                      <td className="py-2 px-2 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                      <td className="gtg-nowrap gtg-subtext">
                         {storePart
                           ? `${storePart.en_da} DA / ${storePart.en_commande} Cmd`
                           : '—'}
                       </td>
                       <td
-                        className="py-2 px-2 font-bold whitespace-nowrap"
+                        className="gtg-bold gtg-nowrap"
                         style={{ color: toOrder > 0 ? 'var(--red)' : 'var(--green)' }}
                       >
                         {toOrder}
                       </td>
-                      <td className="py-2 px-2 whitespace-nowrap">
+                      <td className="gtg-nowrap">
                         {surplus > 0 ? (
-                          <span className="px-2 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-900/40 text-cyan-700 dark:text-cyan-300 font-bold">
+                          <span className="gtg-badge gtg-badge-cyan">
                             +{surplus}
                           </span>
                         ) : (
-                          <span className="text-slate-400">—</span>
+                          <span className="gtg-subtext">—</span>
                         )}
                       </td>
-                      <td className="py-2 px-2 whitespace-nowrap">
+                      <td className="gtg-nowrap">
                         {statusBadge}
                       </td>
-                      <td className="py-2 px-2 text-right whitespace-nowrap">
+                      <td className="gtg-th-right gtg-nowrap">
                         <button
                           type="button"
                           onClick={() => handleDeletePart(part.id)}
-                          className="p-1 text-slate-400 hover:text-rose-600"
+                          className="gtg-btn-icon-danger"
                           title="Supprimer cette ligne"
+                          aria-label={`Supprimer ${part.manufacturerRef}`}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 size={14} />
                         </button>
                       </td>
                     </tr>
@@ -1057,16 +1052,16 @@ export function EquipmentSparePartsView({
         )}
 
         {totalPages > 1 && (
-          <div className="flex items-center justify-between pt-2 text-xs text-slate-600 dark:text-slate-400">
+          <div className="gtg-pagination">
             <span>
               Page {currentPage} / {totalPages}
             </span>
-            <div className="flex gap-2">
+            <div className="gtg-pagination-btns">
               <button
                 type="button"
                 disabled={currentPage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+                className="btn btn-ghost btn-sm"
               >
                 Précédent
               </button>
@@ -1074,7 +1069,7 @@ export function EquipmentSparePartsView({
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+                className="btn btn-ghost btn-sm"
               >
                 Suivant
               </button>
@@ -1099,7 +1094,7 @@ export function EquipmentSparePartsView({
                 ×
               </button>
             </div>
-            <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
+            <div className="gtg-import-meta">
               <p>
                 Fichier : <strong>{pendingImport.fileName}</strong>
               </p>
@@ -1107,32 +1102,28 @@ export function EquipmentSparePartsView({
                 Feuille détectée : <strong>{pendingImport.sheetName}</strong>
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800">
-                <div className="text-slate-500">Total lignes</div>
-                <div className="text-lg font-bold">{pendingImport.stats.total}</div>
+            <div className="gtg-import-stats">
+              <div className="gtg-import-stat-card">
+                <div className="gtg-subtext">Total lignes</div>
+                <div className="gtg-import-stat-val">{pendingImport.stats.total}</div>
               </div>
-              <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/30">
-                <div className="text-emerald-700 dark:text-emerald-300">
-                  Liées auto au magasin
-                </div>
-                <div className="text-lg font-bold text-emerald-700 dark:text-emerald-300">
+              <div className="gtg-import-stat-card success">
+                <div>Liées auto au magasin</div>
+                <div className="gtg-import-stat-val">
                   {pendingImport.stats.matchedByCode +
                     pendingImport.stats.matchedByDesc}
                 </div>
               </div>
-              <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-900/30 col-span-2">
-                <div className="text-amber-700 dark:text-amber-300">
-                  Sans référence magasin (code article laissé vide)
-                </div>
-                <div className="text-lg font-bold text-amber-700 dark:text-amber-300">
+              <div className="gtg-import-stat-card warning">
+                <div>Sans référence magasin (code article laissé vide)</div>
+                <div className="gtg-import-stat-val">
                   {pendingImport.stats.unmatched}
                 </div>
               </div>
             </div>
 
-            <div className="flex gap-3 text-xs">
-              <label className="flex items-center gap-1.5 cursor-pointer">
+            <div className="gtg-import-modes">
+              <label>
                 <input
                   type="radio"
                   checked={importMode === 'merge'}
@@ -1140,7 +1131,7 @@ export function EquipmentSparePartsView({
                 />
                 <span>Fusionner (préserver les liens manuels)</span>
               </label>
-              <label className="flex items-center gap-1.5 cursor-pointer">
+              <label>
                 <input
                   type="radio"
                   checked={importMode === 'replace'}
@@ -1174,23 +1165,23 @@ export function EquipmentSparePartsView({
       {linkingPart && (
         <div className="modal-backdrop">
           <div className="modal">
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Lier au catalogue magasin
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h3 style={{ marginBottom: 6 }}>Lier au catalogue magasin</h3>
+            <p className="gtg-subtext" style={{ marginBottom: 10 }}>
               Pièce : <strong>{linkingPart.manufacturerRef}</strong> —{' '}
               {linkingPart.designation}
             </p>
-            <input
-              type="text"
-              value={modalSearch}
-              onChange={(e) => setModalSearch(e.target.value)}
-              placeholder="Rechercher par code article ou désignation magasin..."
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-            />
-            <div className="max-h-64 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-lg divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="field" style={{ marginBottom: 0 }}>
+              <input
+                type="text"
+                value={modalSearch}
+                onChange={(e) => setModalSearch(e.target.value)}
+                placeholder="Rechercher par code article ou désignation magasin..."
+                aria-label="Rechercher dans le catalogue magasin"
+              />
+            </div>
+            <div className="gtg-candidate-list">
               {modalStoreCandidates.length === 0 ? (
-                <div className="p-4 text-center text-xs text-slate-500">
+                <div className="empty-state-compact">
                   Aucun article magasin trouvé.
                 </div>
               ) : (
@@ -1201,34 +1192,32 @@ export function EquipmentSparePartsView({
                     onClick={() =>
                       handleAssignStoreCode(linkingPart.id, s.code_article)
                     }
-                    className="w-full text-left p-2.5 hover:bg-teal-50 dark:hover:bg-teal-900/20 flex items-center justify-between gap-2 text-xs"
+                    className="gtg-candidate-btn"
                   >
                     <div>
-                      <div className="font-mono font-bold text-slate-900 dark:text-slate-100">
-                        {s.code_article}
-                      </div>
-                      <div className="text-slate-500">{s.description}</div>
+                      <div className="gtg-mono">{s.code_article}</div>
+                      <div className="gtg-subtext">{s.description}</div>
                     </div>
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-semibold shrink-0">
+                    <span className="gtg-badge gtg-badge-neutral">
                       Dispo: {s.qte_dispo}
                     </span>
                   </button>
                 ))
               )}
             </div>
-            <div className="flex justify-between pt-2">
+            <div className="gtg-modal-footer-split">
               <button
                 type="button"
                 onClick={() => handleAssignStoreCode(linkingPart.id, '')}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                className="btn btn-ghost btn-sm"
               >
-                <Link2Off className="w-3.5 h-3.5" />
+                <Link2Off size={14} />
                 Laisser vide (délier)
               </button>
               <button
                 type="button"
                 onClick={() => setLinkingPart(null)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
+                className="btn btn-ghost btn-sm"
               >
                 Fermer
               </button>
@@ -1259,8 +1248,9 @@ export function EquipmentSparePartsView({
             <div className="modal-body">
               <div className="modal-grid-2">
                 <div className="field">
-                  <label>Section No.</label>
+                  <label htmlFor="gtg-edit-section">Section No.</label>
                   <input
+                    id="gtg-edit-section"
                     type="text"
                     value={editingPart.sectionNo}
                     onChange={(e) =>
@@ -1270,8 +1260,9 @@ export function EquipmentSparePartsView({
                   />
                 </div>
                 <div className="field">
-                  <label>Item No.</label>
+                  <label htmlFor="gtg-edit-item">Item No.</label>
                   <input
+                    id="gtg-edit-item"
                     type="text"
                     value={editingPart.itemNo}
                     onChange={(e) =>
@@ -1282,8 +1273,9 @@ export function EquipmentSparePartsView({
                 </div>
               </div>
               <div className="field">
-                <label>Désignation *</label>
+                <label htmlFor="gtg-edit-designation">Désignation *</label>
                 <input
+                  id="gtg-edit-designation"
                   type="text"
                   required
                   value={editingPart.designation}
@@ -1292,39 +1284,39 @@ export function EquipmentSparePartsView({
                   }
                 />
               </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div>
-                <label className="block text-slate-500 mb-1">Base Qté</label>
-                <select
-                  value={editingPart.baseQtyType}
-                  onChange={(e) =>
-                    setEditingPart({
-                      ...editingPart,
-                      baseQtyType: e.target.value as BaseQtyType,
-                    })
-                  }
-                  className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
-                >
-                  <option value="Eng">Eng (Moteur)</option>
-                  <option value="Cyl">Cyl (Par cylindre)</option>
-                </select>
+              <div className="modal-grid-2">
+                <div className="field">
+                  <label htmlFor="gtg-edit-base-type">Base Qté</label>
+                  <select
+                    id="gtg-edit-base-type"
+                    value={editingPart.baseQtyType}
+                    onChange={(e) =>
+                      setEditingPart({
+                        ...editingPart,
+                        baseQtyType: e.target.value as BaseQtyType,
+                      })
+                    }
+                  >
+                    <option value="Eng">Eng (Moteur)</option>
+                    <option value="Cyl">Cyl (Par cylindre)</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="gtg-edit-base-qty">Qté de base</label>
+                  <input
+                    id="gtg-edit-base-qty"
+                    type="number"
+                    min={1}
+                    value={editingPart.baseQty}
+                    onChange={(e) =>
+                      setEditingPart({
+                        ...editingPart,
+                        baseQty: Number(e.target.value) || 1,
+                      })
+                    }
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-slate-500 mb-1">Qté de base</label>
-                <input
-                  type="number"
-                  min={1}
-                  value={editingPart.baseQty}
-                  onChange={(e) =>
-                    setEditingPart({
-                      ...editingPart,
-                      baseQty: Number(e.target.value) || 1,
-                    })
-                  }
-                  className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
-                />
-              </div>
-            </div>
             </div>
             <div className="modal-footer">
               <button
