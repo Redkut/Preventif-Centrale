@@ -160,10 +160,10 @@ async function main() {
     }
     assert.ok(missingErrorCaught, 'appServer doit échouer explicitement si dist/index.html est absent');
 
-    // 2. Démarrer micro-serveur HTTP sur fixture /rapport-centrale-/
+    // 2. Démarrer micro-serveur HTTP sur fixture /Preventif-Centrale/
     buildFixtureSite(fixtureDist);
     server = await startAppServer({ distDir: fixtureDist, mode: 'static' });
-    assert.ok(server.baseUrl.includes('/rapport-centrale-/'), `URL invalide : ${server.baseUrl}`);
+    assert.ok(server.baseUrl.includes('/Preventif-Centrale/'), `URL invalide : ${server.baseUrl}`);
 
     // 3. Lancer Chrome headless local
     browser = await launchHeadlessBrowser();

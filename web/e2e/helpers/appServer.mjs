@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const E2E_ROOT = path.resolve(__dirname, '..');
 export const WEB_ROOT = path.resolve(E2E_ROOT, '..');
-export const BASE_PATH = '/rapport-centrale-/';
+export const BASE_PATH = '/Preventif-Centrale/';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -156,7 +156,7 @@ export async function startAppServer(options = {}) {
         return;
       }
 
-      if (pathname === '/' || pathname === '/rapport-centrale-') {
+      if (pathname === '/' || pathname === '/Preventif-Centrale') {
         res.writeHead(302, { Location: BASE_PATH });
         res.end();
         return;
