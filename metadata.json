@@ -1,0 +1,6 @@
+{
+  "name": "Nocibe Planning — Centrale Électrique NOCIBE",
+  "description": "Tableau de bord et planning prévisionnel de maintenance de la Centrale Électrique NOCIBE (suivi des heures de marche, jalons, DA/LC et pièces de rechange).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

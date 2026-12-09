@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   Calendar,
   CalendarClock,
   FileText,
   LayoutDashboard,
+  LogIn,
+  LogOut,
   Moon,
   Package,
   Sun,
@@ -21,6 +24,9 @@ import {
   pushEquipmentSparePartsChunked,
   pushRemoteStore,
   pushSparePartsChunked,
+  signInWithGoogle,
+  signOutUser,
+  subscribeToAuth,
   subscribeToRemoteStore,
   SyncStatus,
 } from './data/firebaseSync';
@@ -74,8 +80,13 @@ export function App() {
   } | null>(null);
   const [spareSyncError, setSpareSyncError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('dashboard');
+  const [authReady, setAuthReady] = useState(false);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('disabled');
   const skipNextRemotePush = useRef(false);
+  const lastPushedSnapshotRef = useRef<string>('');
   const [dark, setDark] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('nocibe_theme');
@@ -93,7 +104,21 @@ export function App() {
   // Autorise l'envoi au cloud seulement après la 1re lecture distante,
   // pour qu'un navigateur neuf n'écrase pas les données du cloud avec les valeurs par défaut.
   const remoteReady = useRef(false);
+  const uid = authUser?.uid ?? null;
 
+  useEffect(() => {
+    const unsubscribe = subscribeToAuth((user) => {
+      setAuthUser(user);
+      setAuthReady(true);
+      if (!user) {
+        remoteReady.current = false;
+        setSyncStatus('disabled');
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  // Load local IndexedDB spare parts once on mount
   useEffect(() => {
     let cancelled = false;
     void loadSparePartsFromIdb().then((localItems) => {
@@ -101,21 +126,9 @@ export function App() {
         setSpareParts(localItems);
       }
     });
-    void loadSparePartsChunked().then((remote) => {
-      if (!cancelled && remote && remote.items.length > 0) {
-        setSpareParts(remote.items);
-        void saveSparePartsToIdb(remote.items);
-      }
-    });
     void loadEquipmentSparePartsFromIdb().then((localEq) => {
       if (!cancelled && localEq.length > 0) {
         setEquipmentSpareParts(localEq);
-      }
-    });
-    void loadEquipmentSparePartsChunked().then((remoteEq) => {
-      if (!cancelled && remoteEq && remoteEq.length > 0) {
-        setEquipmentSpareParts(remoteEq);
-        void saveEquipmentSparePartsToIdb(remoteEq);
       }
     });
     return () => {
@@ -123,35 +136,87 @@ export function App() {
     };
   }, []);
 
+  // Load cloud spare parts only when authenticated
   useEffect(() => {
+    if (!authReady || !uid) return;
+    let cancelled = false;
+    void loadSparePartsChunked(uid)
+      .then((remote) => {
+        if (!cancelled && remote && remote.items.length > 0) {
+          setSpareParts(remote.items);
+          void saveSparePartsToIdb(remote.items);
+        }
+      })
+      .catch((err) => {
+        console.error('[sync] lecture spareParts', err);
+      });
+    void loadEquipmentSparePartsChunked(uid)
+      .then((remoteEq) => {
+        if (!cancelled && remoteEq && remoteEq.length > 0) {
+          setEquipmentSpareParts(remoteEq);
+          void saveEquipmentSparePartsToIdb(remoteEq);
+        }
+      })
+      .catch((err) => {
+        console.error('[sync] lecture equipmentSpareParts', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, uid]);
+
+  // Subscribe to real-time Firestore plant state only when authenticated
+  useEffect(() => {
+    if (!authReady || !uid) return;
+    remoteReady.current = false;
     const unsubscribe = subscribeToRemoteStore(
+      uid,
       (remoteData) => {
         skipNextRemotePush.current = true;
         remoteReady.current = true;
-        setData(normalizeStoreData(remoteData));
+        const normalized = normalizeStoreData(remoteData);
+        lastPushedSnapshotRef.current = JSON.stringify(normalized);
+        setData(normalized);
       },
       setSyncStatus,
       () => {
         // Aucun document cloud : on initialise avec les données locales.
         remoteReady.current = true;
-        void pushRemoteStore(dataRef.current, setSyncStatus);
+        const current = dataRef.current;
+        lastPushedSnapshotRef.current = JSON.stringify(current);
+        void pushRemoteStore(uid, current, setSyncStatus).catch((err) => {
+          console.error('[sync] initialisation Firestore', err);
+        });
       }
     );
     return unsubscribe;
-  }, []);
+  }, [authReady, uid]);
 
   const dataRef = useRef(data);
   dataRef.current = data;
 
+  // Save locally immediately; debounce cloud writes (>= 1.2s) and skip no-op writes for free-tier quota efficiency
   useEffect(() => {
     saveStoreData(data);
+    if (!authReady || !uid) return;
     if (skipNextRemotePush.current) {
       skipNextRemotePush.current = false;
       return;
     }
     if (!remoteReady.current) return;
-    void pushRemoteStore(data, setSyncStatus);
-  }, [data]);
+
+    const serialized = JSON.stringify(data);
+    if (serialized === lastPushedSnapshotRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      lastPushedSnapshotRef.current = serialized;
+      void pushRemoteStore(uid, data, setSyncStatus).catch((err) => {
+        console.error('[sync] écriture Firestore', err);
+      });
+    }, 1200);
+
+    return () => window.clearTimeout(timer);
+  }, [data, authReady, uid]);
 
   useEffect(() => {
     const theme = dark ? 'dark' : 'light';
@@ -162,6 +227,29 @@ export function App() {
       // Ignore storage errors
     }
   }, [dark]);
+
+  const handleGoogleSignIn = async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const msg = (err as Error)?.message || 'Connexion Google annulée.';
+      setAuthError(msg);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      await signOutUser();
+    } finally {
+      setAuthBusy(false);
+    }
+  };
 
   const handleWeeklyReading = (
     readingDate: string,
@@ -260,9 +348,10 @@ export function App() {
     itemsToSync: SparePart[],
     metaToSync: SparePartsMeta
   ) => {
+    if (!uid) return;
     setSpareSyncError(null);
     setSpareSyncProgress({ label: 'Magasin global', done: 0, total: 1 });
-    void pushSparePartsChunked(itemsToSync, metaToSync, (done, total) => {
+    void pushSparePartsChunked(uid, itemsToSync, metaToSync, (done, total) => {
       setSpareSyncProgress({ label: 'Magasin global', done, total });
     })
       .catch((err) => {
@@ -277,17 +366,23 @@ export function App() {
   };
 
   const syncAllSparePartsToCloud = async () => {
+    if (!uid) {
+      setSpareSyncError(
+        'Connectez-vous avec Google dans la barre latérale pour synchroniser avec Firestore.'
+      );
+      return;
+    }
     setSpareSyncError(null);
     try {
       if (spareParts.length > 0) {
         setSpareSyncProgress({ label: 'Magasin global', done: 0, total: 1 });
-        await pushSparePartsChunked(spareParts, sparePartsMeta, (done, total) => {
+        await pushSparePartsChunked(uid, spareParts, sparePartsMeta, (done, total) => {
           setSpareSyncProgress({ label: 'Magasin global', done, total });
         });
       }
       if (equipmentSpareParts.length > 0) {
         setSpareSyncProgress({ label: 'Pièces GTG', done: 0, total: 1 });
-        await pushEquipmentSparePartsChunked(equipmentSpareParts, (done, total) => {
+        await pushEquipmentSparePartsChunked(uid, equipmentSpareParts, (done, total) => {
           setSpareSyncProgress({ label: 'Pièces GTG', done, total });
         });
       }
@@ -315,16 +410,23 @@ export function App() {
     setData((prev) => ({ ...prev, sparePartsMeta }));
   };
 
-  const handleUpdateEquipmentSpareParts = useCallback((nextItems: EquipmentSparePart[]) => {
-    setEquipmentSpareParts(nextItems);
-    try {
-      localStorage.setItem('nocibe_eq_parts_cache', JSON.stringify(nextItems));
-    } catch {
-      // Ignorer si quota localStorage dépassé
-    }
-    void saveEquipmentSparePartsToIdb(nextItems);
-    void pushEquipmentSparePartsChunked(nextItems);
-  }, []);
+  const handleUpdateEquipmentSpareParts = useCallback(
+    (nextItems: EquipmentSparePart[]) => {
+      setEquipmentSpareParts(nextItems);
+      try {
+        localStorage.setItem('nocibe_eq_parts_cache', JSON.stringify(nextItems));
+      } catch {
+        // Ignorer si quota localStorage dépassé
+      }
+      void saveEquipmentSparePartsToIdb(nextItems);
+      if (uid) {
+        void pushEquipmentSparePartsChunked(uid, nextItems).catch((err) => {
+          console.error('[sync] échec envoi equipmentSpareParts', err);
+        });
+      }
+    },
+    [uid]
+  );
 
   const sparePartsMeta = data.sparePartsMeta ?? DEFAULT_SPARE_PARTS_META;
   const sparePartsUpdateDue = isMonthlyUpdateDue(sparePartsMeta);
@@ -433,6 +535,52 @@ export function App() {
         </button>
 
         <div className="sidebar-footer">
+          {authUser ? (
+            <div style={{ marginBottom: 8 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  opacity: 0.85,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  marginBottom: 4,
+                }}
+                title={authUser.email ?? undefined}
+              >
+                {authUser.email}
+              </div>
+              <button
+                className="btn btn-ghost"
+                style={{ justifyContent: 'center', padding: '6px 10px', width: '100%' }}
+                onClick={() => void handleSignOut()}
+                disabled={authBusy}
+              >
+                <LogOut size={14} />
+                Déconnexion
+              </button>
+            </div>
+          ) : (
+            <button
+              className="btn btn-primary"
+              style={{
+                justifyContent: 'center',
+                padding: '7px 10px',
+                width: '100%',
+                marginBottom: 8,
+              }}
+              onClick={() => void handleGoogleSignIn()}
+              disabled={authBusy || !authReady}
+            >
+              <LogIn size={14} />
+              {authBusy ? 'Connexion...' : 'Sync Firestore (Google)'}
+            </button>
+          )}
+          {authError && (
+            <div style={{ fontSize: 11, color: '#ef4444', marginBottom: 6 }}>
+              {authError}
+            </div>
+          )}
           <button
             className="btn btn-ghost"
             style={{ justifyContent: 'center', padding: '7px 10px' }}
@@ -446,20 +594,20 @@ export function App() {
             style={{ marginTop: 4, fontSize: 11, opacity: 0.9, cursor: 'help' }}
             title={
               syncStatus === 'synced'
-                ? 'Données synchronisées avec le cloud Firestore.'
+                ? 'Données synchronisées avec Firestore (offre gratuite).'
                 : syncStatus === 'connecting'
-                ? 'Connexion en cours au serveur de synchronisation.'
+                ? 'Connexion en cours au serveur Firestore.'
                 : syncStatus === 'pending'
-                ? 'Modifications enregistrées en local, en attente de confirmation cloud.'
+                ? 'Modifications enregistrées en local, en attente de confirmation Firestore.'
                 : syncStatus === 'error'
                 ? 'Serveur cloud inaccessible : vos modifications restent sauvegardées localement sur cet appareil.'
-                : 'Mode local uniquement : les données sont enregistrées dans ce navigateur.'
+                : 'Mode local : connectez-vous avec Google pour activer la synchronisation Firestore gratuite.'
             }
           >
             {syncStatus === 'synced'
-              ? '☁️ Synchronisé'
+              ? '☁️ Synchronisé (Firestore)'
               : syncStatus === 'connecting'
-              ? '⏳ Connexion au serveur...'
+              ? '⏳ Connexion Firestore...'
               : syncStatus === 'pending'
               ? '↥ Envoi en cours...'
               : syncStatus === 'error'

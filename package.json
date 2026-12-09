@@ -1,0 +1,25 @@
+{
+  "name": "nocibe-planning",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "web"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=nocibe-planning-web",
+    "build": "npm run build --workspace=nocibe-planning-web",
+    "preview": "npm run preview --workspace=nocibe-planning-web",
+    "lint": "npm run lint --workspace=nocibe-planning-web",
+    "test": "npm run test --workspace=nocibe-planning-web"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7",
+    "unzipper": "^0.12.5",
+    "uuid": "^11.1.1",
+    "glob": "^15.0.2"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "eslint": "^10.16.0"
+  }
+}

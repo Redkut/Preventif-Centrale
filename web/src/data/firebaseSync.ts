@@ -1,14 +1,26 @@
 /// <reference types="vite/client" />
 import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
 import {
-  getFirestore,
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  User,
+} from 'firebase/auth';
+import {
   doc,
   getDoc,
+  getDocFromServer,
+  getFirestore,
   onSnapshot,
+  serverTimestamp,
   setDoc,
+  updateDoc,
   Firestore,
   Unsubscribe,
 } from 'firebase/firestore';
+import firebaseConfig from '../../../firebase-applet-config.json';
 import { chunkSpareParts } from '../domain/spareParts';
 import {
   EquipmentSparePart,
@@ -19,72 +31,147 @@ import {
 
 export type SyncStatus = 'disabled' | 'connecting' | 'pending' | 'synced' | 'error';
 
-const COLLECTION_NAME = 'plant_state';
-const DOCUMENT_ID = 'nocibe_main';
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
 
-function getFirebaseConfig() {
-  const apiKey =
-    (import.meta.env.VITE_FIREBASE_API_KEY as string | undefined) ||
-    'AIzaSyBzlfDbI0Rqy-TXLDxL6mZiBbNt1AMzLRA';
-  const authDomain =
-    (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined) ||
-    'gen-lang-client-0611306700.firebaseapp.com';
-  const projectId =
-    (import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined) ||
-    'gen-lang-client-0611306700';
-  const storageBucket =
-    (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET as string | undefined) ||
-    'gen-lang-client-0611306700.firebasestorage.app';
-  const messagingSenderId =
-    (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID as string | undefined) ||
-    '687368167588';
-  const appId =
-    (import.meta.env.VITE_FIREBASE_APP_ID as string | undefined) ||
-    '1:687368167588:web:11a5916115b2fc542d0631';
-
-  return {
-    apiKey,
-    authDomain,
-    projectId,
-    storageBucket,
-    messagingSenderId,
-    appId,
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
   };
 }
 
-let cachedDb: Firestore | null = null;
+const app: FirebaseApp =
+  getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 
-function getDb(): Firestore | null {
-  if (cachedDb) return cachedDb;
-  const config = getFirebaseConfig();
-  if (!config) return null;
+export const db: Firestore = getFirestore(
+  app,
+  firebaseConfig.firestoreDatabaseId
+);
+export const auth = getAuth(app);
+const googleProvider = new GoogleAuthProvider();
 
-  const app: FirebaseApp =
-    getApps().length > 0 ? getApps()[0] : initializeApp(config);
-  const databaseId =
-    (import.meta.env.VITE_FIREBASE_DATABASE_ID as string | undefined) ||
-    'ai-studio-android-nocibepl-c080b5a2-bf68-432a-87da-5f6cad4e6543';
-  cachedDb = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
-  return cachedDb;
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
 }
+
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+void testConnection();
 
 export function isFirebaseConfigured(): boolean {
-  return getFirebaseConfig() !== null;
+  return Boolean(firebaseConfig.projectId && firebaseConfig.firestoreDatabaseId);
 }
 
+export function subscribeToAuth(
+  callback: (user: User | null) => void
+): Unsubscribe {
+  return onAuthStateChanged(auth, callback);
+}
+
+export async function signInWithGoogle(): Promise<User> {
+  const result = await signInWithPopup(auth, googleProvider);
+  return result.user;
+}
+
+export async function signOutUser(): Promise<void> {
+  await signOut(auth);
+}
+
+const PLANT_STATE_DOC_ID = 'nocibe_main';
+const META_DOC_ID = 'global';
+
+function plantStatePath(uid: string): string {
+  return `users/${uid}/plantState/${PLANT_STATE_DOC_ID}`;
+}
+
+function sanitizePlantStatePayload(data: NocibeStoreData) {
+  const { spareParts: _ignored, ...rest } = data;
+  const clean = JSON.parse(JSON.stringify(rest)) as Omit<NocibeStoreData, 'spareParts'>;
+
+  const payload: Record<string, unknown> = {
+    profile: clean.profile ?? {},
+    equipments: Array.isArray(clean.equipments) ? clean.equipments.slice(0, 300) : [],
+    hourReadings: Array.isArray(clean.hourReadings) ? clean.hourReadings.slice(0, 500) : [],
+    overrides: Array.isArray(clean.overrides) ? clean.overrides.slice(0, 1000) : [],
+    purchaseOrders: Array.isArray(clean.purchaseOrders)
+      ? clean.purchaseOrders.slice(0, 500)
+      : [],
+    defects: Array.isArray(clean.defects) ? clean.defects.slice(0, 500) : [],
+  };
+
+  if (Array.isArray(clean.turboUnits)) {
+    payload.turboUnits = clean.turboUnits.slice(0, 100);
+  }
+  if (clean.sparePartsMeta && typeof clean.sparePartsMeta === 'object') {
+    payload.sparePartsMeta = clean.sparePartsMeta;
+  }
+
+  return payload;
+}
+
+// Track whether each doc exists so we use setDoc on create and updateDoc on update
+const existingDocPaths = new Set<string>();
+
 export function subscribeToRemoteStore(
+  uid: string,
   onRemoteData: (data: NocibeStoreData) => void,
   onStatusChange?: (status: SyncStatus) => void,
   onRemoteMissing?: () => void
 ): Unsubscribe {
-  const db = getDb();
-  if (!db) {
+  if (!uid) {
     onStatusChange?.('disabled');
     return () => {};
   }
 
   onStatusChange?.('connecting');
-  const ref = doc(db, COLLECTION_NAME, DOCUMENT_ID);
+  const path = plantStatePath(uid);
+  const ref = doc(db, 'users', uid, 'plantState', PLANT_STATE_DOC_ID);
 
   return onSnapshot(
     ref,
@@ -95,91 +182,142 @@ export function subscribeToRemoteStore(
         return;
       }
       if (snapshot.metadata.fromCache) {
-        // Le cache local ne permet ni de confirmer les données ni de conclure que le document distant manque.
         onStatusChange?.('connecting');
         return;
       }
       onStatusChange?.('synced');
       if (!snapshot.exists()) {
+        existingDocPaths.delete(path);
         onRemoteMissing?.();
         return;
       }
+      existingDocPaths.add(path);
       const remote = snapshot.data() as Partial<NocibeStoreData> | undefined;
       if (remote && Array.isArray(remote.equipments)) {
         onRemoteData(remote as NocibeStoreData);
       }
     },
     (err) => {
-      console.error('[sync] échec lecture Firestore', err);
       onStatusChange?.('error');
+      handleFirestoreError(err, OperationType.GET, path);
     }
   );
 }
 
 export async function pushRemoteStore(
+  uid: string,
   data: NocibeStoreData,
   onStatusChange?: (status: SyncStatus) => void
 ): Promise<void> {
-  const db = getDb();
-  if (!db) return;
+  if (!uid) return;
+
+  const path = plantStatePath(uid);
+  const ref = doc(db, 'users', uid, 'plantState', PLANT_STATE_DOC_ID);
+  const sanitized = sanitizePlantStatePayload(data);
 
   try {
     onStatusChange?.('pending');
-    const ref = doc(db, COLLECTION_NAME, DOCUMENT_ID);
-    // Exclure spareParts (stocké en lots séparés pour supporter 10 Mo+)
-    const { spareParts: _ignored, ...rest } = data;
-    // Firestore refuse les valeurs `undefined` : on les retire (aller-retour JSON).
-    const clean = JSON.parse(JSON.stringify(rest)) as NocibeStoreData;
-    // Pas de merge : les suppressions (équipements, DA, overrides) doivent se propager.
-    await setDoc(ref, clean);
+    let exists = existingDocPaths.has(path);
+    if (!exists) {
+      const snap = await getDoc(ref);
+      exists = snap.exists();
+      if (exists) existingDocPaths.add(path);
+    }
+
+    if (exists) {
+      await updateDoc(ref, {
+        ...sanitized,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        userId: uid,
+        ...sanitized,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      existingDocPaths.add(path);
+    }
     onStatusChange?.('synced');
   } catch (err) {
-    console.error('[sync] échec écriture Firestore', err);
     onStatusChange?.('error');
+    handleFirestoreError(
+      err,
+      existingDocPaths.has(path) ? OperationType.UPDATE : OperationType.CREATE,
+      path
+    );
   }
 }
 
-const SPARE_META_DOC_ID = 'spare_parts_meta';
+async function upsertUserDoc(
+  uid: string,
+  collectionName: string,
+  docId: string,
+  fields: Record<string, unknown>
+): Promise<void> {
+  const path = `users/${uid}/${collectionName}/${docId}`;
+  const ref = doc(db, 'users', uid, collectionName, docId);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        ...fields,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        userId: uid,
+        ...fields,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
 
 export async function pushSparePartsChunked(
+  uid: string,
   items: SparePart[],
   meta: SparePartsMeta,
   onProgress?: (done: number, total: number) => void
 ): Promise<void> {
-  const db = getDb();
-  if (!db) return;
+  if (!uid) return;
 
-  const chunks = chunkSpareParts(items, 450_000);
+  const chunks = chunkSpareParts(items, 450_000).slice(0, 100);
   const total = chunks.length;
 
   for (let i = 0; i < total; i++) {
-    const chunkRef = doc(db, COLLECTION_NAME, `spare_parts_chunk_${i}`);
-    await setDoc(chunkRef, {
+    await upsertUserDoc(uid, 'sparePartsChunks', `chunk_${i}`, {
       index: i,
-      items: chunks[i],
+      items: chunks[i].slice(0, 5000),
     });
     onProgress?.(i + 1, total);
   }
 
-  const metaRef = doc(db, COLLECTION_NAME, SPARE_META_DOC_ID);
-  await setDoc(metaRef, {
+  await upsertUserDoc(uid, 'sparePartsMeta', META_DOC_ID, {
     chunkCount: total,
-    totalItems: items.length,
-    lastUpdatedAt: meta.lastUpdatedAt,
-    lastUpdatedMonth: meta.lastUpdatedMonth,
-    lastImportFileName: meta.lastImportFileName ?? null,
+    totalItems: Math.min(items.length, 200000),
+    lastUpdatedAt: meta.lastUpdatedAt ? String(meta.lastUpdatedAt).slice(0, 64) : null,
+    lastUpdatedMonth: meta.lastUpdatedMonth
+      ? String(meta.lastUpdatedMonth).slice(0, 20)
+      : null,
+    lastImportFileName: meta.lastImportFileName
+      ? String(meta.lastImportFileName).slice(0, 255)
+      : null,
   });
 }
 
-export async function loadSparePartsChunked(): Promise<{
+export async function loadSparePartsChunked(uid: string): Promise<{
   items: SparePart[];
   lastUpdatedAt: string | null;
 } | null> {
-  const db = getDb();
-  if (!db) return null;
+  if (!uid) return null;
 
+  const metaPath = `users/${uid}/sparePartsMeta/${META_DOC_ID}`;
   try {
-    const metaSnap = await getDoc(doc(db, COLLECTION_NAME, SPARE_META_DOC_ID));
+    const metaSnap = await getDoc(doc(db, 'users', uid, 'sparePartsMeta', META_DOC_ID));
     if (!metaSnap.exists()) return null;
 
     const metaData = metaSnap.data() as {
@@ -187,10 +325,13 @@ export async function loadSparePartsChunked(): Promise<{
       lastUpdatedAt?: string | null;
     };
     const remoteTs = metaData.lastUpdatedAt ?? '';
+    const cacheTsKey = `nocibe_spare_meta_ts_${uid}`;
+    const cacheDataKey = `nocibe_spare_cache_${uid}`;
+
     if (remoteTs && typeof localStorage !== 'undefined') {
       try {
-        if (localStorage.getItem('nocibe_spare_meta_ts') === remoteTs) {
-          const cached = localStorage.getItem('nocibe_spare_cache');
+        if (localStorage.getItem(cacheTsKey) === remoteTs) {
+          const cached = localStorage.getItem(cacheDataKey);
           if (cached) {
             return {
               items: JSON.parse(cached) as SparePart[],
@@ -202,6 +343,7 @@ export async function loadSparePartsChunked(): Promise<{
         // Ignorer les erreurs de lecture cache localStorage
       }
     }
+
     const chunkCount = typeof metaData.chunkCount === 'number' ? metaData.chunkCount : 0;
     if (chunkCount <= 0) {
       return { items: [], lastUpdatedAt: metaData.lastUpdatedAt ?? null };
@@ -209,19 +351,26 @@ export async function loadSparePartsChunked(): Promise<{
 
     const allItems: SparePart[] = [];
     for (let i = 0; i < chunkCount; i++) {
-      const chunkSnap = await getDoc(doc(db, COLLECTION_NAME, `spare_parts_chunk_${i}`));
-      if (chunkSnap.exists()) {
-        const chunkData = chunkSnap.data() as { items?: SparePart[] };
-        if (Array.isArray(chunkData.items)) {
-          allItems.push(...chunkData.items);
+      const chunkPath = `users/${uid}/sparePartsChunks/chunk_${i}`;
+      try {
+        const chunkSnap = await getDoc(
+          doc(db, 'users', uid, 'sparePartsChunks', `chunk_${i}`)
+        );
+        if (chunkSnap.exists()) {
+          const chunkData = chunkSnap.data() as { items?: SparePart[] };
+          if (Array.isArray(chunkData.items)) {
+            allItems.push(...chunkData.items);
+          }
         }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.GET, chunkPath);
       }
     }
 
     if (remoteTs && typeof localStorage !== 'undefined') {
       try {
-        localStorage.setItem('nocibe_spare_meta_ts', remoteTs);
-        localStorage.setItem('nocibe_spare_cache', JSON.stringify(allItems));
+        localStorage.setItem(cacheTsKey, remoteTs);
+        localStorage.setItem(cacheDataKey, JSON.stringify(allItems));
       } catch {
         // Quota localStorage éventuel : ignorer sans bloquer
       }
@@ -232,12 +381,9 @@ export async function loadSparePartsChunked(): Promise<{
       lastUpdatedAt: metaData.lastUpdatedAt ?? null,
     };
   } catch (err) {
-    console.error('[sync] échec lecture lots spareParts Firestore', err);
-    return null;
+    handleFirestoreError(err, OperationType.GET, metaPath);
   }
 }
-
-const EQ_PARTS_META_DOC_ID = 'nocibe_eq_parts_meta';
 
 function chunkEquipmentSpareParts(
   items: EquipmentSparePart[],
@@ -264,47 +410,55 @@ function chunkEquipmentSpareParts(
 }
 
 export async function pushEquipmentSparePartsChunked(
+  uid: string,
   items: EquipmentSparePart[],
   onProgress?: (done: number, total: number) => void
 ): Promise<void> {
-  const db = getDb();
-  if (!db) return;
+  if (!uid) return;
 
   const cleanItems = JSON.parse(JSON.stringify(items)) as EquipmentSparePart[];
-  const chunks = chunkEquipmentSpareParts(cleanItems, 300_000);
+  const chunks = chunkEquipmentSpareParts(cleanItems, 300_000).slice(0, 100);
   const total = chunks.length;
 
   for (let i = 0; i < total; i++) {
-    const chunkRef = doc(db, COLLECTION_NAME, `nocibe_eq_parts_chunk_${i}`);
-    await setDoc(chunkRef, {
+    await upsertUserDoc(uid, 'equipmentSparePartsChunks', `chunk_${i}`, {
       index: i,
-      items: chunks[i],
+      items: chunks[i].slice(0, 5000),
     });
     onProgress?.(i + 1, total);
   }
 
-  const metaRef = doc(db, COLLECTION_NAME, EQ_PARTS_META_DOC_ID);
-  await setDoc(metaRef, {
+  await upsertUserDoc(uid, 'equipmentSparePartsMeta', META_DOC_ID, {
     chunkCount: total,
-    totalItems: cleanItems.length,
-    updatedAt: new Date().toISOString(),
+    totalItems: Math.min(cleanItems.length, 100000),
+    clientUpdatedAt: new Date().toISOString().slice(0, 64),
   });
 }
 
-export async function loadEquipmentSparePartsChunked(): Promise<EquipmentSparePart[] | null> {
-  const db = getDb();
-  if (!db) return null;
+export async function loadEquipmentSparePartsChunked(
+  uid: string
+): Promise<EquipmentSparePart[] | null> {
+  if (!uid) return null;
 
+  const metaPath = `users/${uid}/equipmentSparePartsMeta/${META_DOC_ID}`;
   try {
-    const metaSnap = await getDoc(doc(db, COLLECTION_NAME, EQ_PARTS_META_DOC_ID));
+    const metaSnap = await getDoc(
+      doc(db, 'users', uid, 'equipmentSparePartsMeta', META_DOC_ID)
+    );
     if (!metaSnap.exists()) return null;
 
-    const metaData = metaSnap.data() as { chunkCount?: number; updatedAt?: string };
-    const remoteTs = metaData.updatedAt ?? '';
+    const metaData = metaSnap.data() as {
+      chunkCount?: number;
+      clientUpdatedAt?: string;
+    };
+    const remoteTs = metaData.clientUpdatedAt ?? '';
+    const cacheTsKey = `nocibe_eq_parts_meta_ts_${uid}`;
+    const cacheDataKey = `nocibe_eq_parts_cache_${uid}`;
+
     if (remoteTs && typeof localStorage !== 'undefined') {
       try {
-        if (localStorage.getItem('nocibe_eq_parts_meta_ts') === remoteTs) {
-          const cached = localStorage.getItem('nocibe_eq_parts_cache');
+        if (localStorage.getItem(cacheTsKey) === remoteTs) {
+          const cached = localStorage.getItem(cacheDataKey);
           if (cached) {
             return JSON.parse(cached) as EquipmentSparePart[];
           }
@@ -313,12 +467,13 @@ export async function loadEquipmentSparePartsChunked(): Promise<EquipmentSparePa
         // Ignorer les erreurs de lecture cache localStorage
       }
     }
+
     const chunkCount = typeof metaData.chunkCount === 'number' ? metaData.chunkCount : 0;
     if (chunkCount <= 0) return [];
 
     const chunkSnaps = await Promise.all(
       Array.from({ length: chunkCount }, (_, i) =>
-        getDoc(doc(db, COLLECTION_NAME, `nocibe_eq_parts_chunk_${i}`))
+        getDoc(doc(db, 'users', uid, 'equipmentSparePartsChunks', `chunk_${i}`))
       )
     );
     const allItems: EquipmentSparePart[] = [];
@@ -332,15 +487,14 @@ export async function loadEquipmentSparePartsChunked(): Promise<EquipmentSparePa
     }
     if (remoteTs && typeof localStorage !== 'undefined') {
       try {
-        localStorage.setItem('nocibe_eq_parts_meta_ts', remoteTs);
-        localStorage.setItem('nocibe_eq_parts_cache', JSON.stringify(allItems));
+        localStorage.setItem(cacheTsKey, remoteTs);
+        localStorage.setItem(cacheDataKey, JSON.stringify(allItems));
       } catch {
         // Quota localStorage éventuel : ignorer sans bloquer
       }
     }
     return allItems;
   } catch (err) {
-    console.error('[sync] échec lecture lots equipmentSpareParts Firestore', err);
-    return null;
+    handleFirestoreError(err, OperationType.GET, metaPath);
   }
 }

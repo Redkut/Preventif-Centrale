@@ -1,236 +1,117 @@
 {
   "entities": {
-    "PlantProfile": {
-      "title": "PlantProfile",
-      "description": "Metadata and PDF report configuration for the NOCIBE power plant.",
+    "PlantState": {
+      "title": "PlantState",
+      "description": "User-scoped NOCIBE power plant workspace document storing profile, equipments, hour readings, planning overrides, purchase orders, defects, turbo units, and spare parts metadata.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
-        "plantName": { "type": "string", "description": "Official power plant name." },
-        "lastReadingDate": { "type": "string", "description": "Date of latest running-hours reading (DD/MM/YYYY)." },
-        "planningStartYear": { "type": "integer", "description": "Start year of the 24-month predictive planning horizon." },
-        "planningEndYear": { "type": "integer", "description": "End year of the 24-month predictive planning horizon." },
-        "signatories": { "type": "array", "description": "Bounded list of up to 10 signatory entries formatted as Role|Name." },
-        "diffusionList": { "type": "array", "description": "Bounded list of up to 10 distribution recipients." },
-        "seeded": { "type": "boolean", "description": "Indicates initial NOCIBE baseline dataset has been seeded." },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Owner Firebase Auth UID." },
+        "profile": { "type": "object", "description": "Plant profile metadata and PDF signatories." },
+        "equipments": { "type": "array", "description": "Bounded list of up to 300 power plant equipment records." },
+        "hourReadings": { "type": "array", "description": "Bounded list of up to 500 weekly running-hours logs." },
+        "overrides": { "type": "array", "description": "Bounded list of up to 1000 planning cell overrides." },
+        "purchaseOrders": { "type": "array", "description": "Bounded list of up to 500 DA/LC purchase orders." },
+        "defects": { "type": "array", "description": "Bounded list of up to 500 observed equipment defects." },
+        "turboUnits": { "type": "array", "description": "Bounded list of up to 100 turbocharger unit records." },
+        "sparePartsMeta": { "type": "object", "description": "Spare parts catalog update metadata." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
       },
       "required": [
         "userId",
-        "plantName",
-        "lastReadingDate",
-        "planningStartYear",
-        "planningEndYear",
-        "signatories",
-        "diffusionList",
-        "seeded",
+        "profile",
+        "equipments",
+        "hourReadings",
+        "overrides",
+        "purchaseOrders",
+        "defects",
         "createdAt",
         "updatedAt"
       ]
     },
-    "Equipment": {
-      "title": "Equipment",
-      "description": "Power plant equipment item with status, running hours, and maintenance parameters.",
+    "SparePartsMetaDoc": {
+      "title": "SparePartsMetaDoc",
+      "description": "Metadata describing chunked global spare parts catalog documents stored for the signed-in user.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
-        "orderNumber": { "type": "integer", "description": "Display sequence number matching NOCIBE equipment sheet." },
-        "code": { "type": "string", "description": "Short equipment code (e.g., GTG 1, SDMO 4)." },
-        "name": { "type": "string", "description": "Full equipment label." },
-        "category": {
-          "type": "string",
-          "enum": ["GTG", "SDMO", "AUXILIARY", "COMPRESSOR", "BOILER", "OTHER"],
-          "description": "Equipment family."
-        },
-        "status": {
-          "type": "string",
-          "enum": ["M", "A", "S"],
-          "description": "Operating status: M (Marche), A (Arrêt), S (Surveillance)."
-        },
-        "currentHours": { "type": "number", "description": "Current running hours at latest reading date." },
-        "previousHours": { "type": "number", "description": "Previous running hours reading." },
-        "hasHourCounter": { "type": "boolean", "description": "Whether equipment tracks running hours." },
-        "fixedCounter": { "type": "boolean", "description": "Whether the hour counter is fixed/frozen." },
-        "monthlyAvgHours": { "type": "number", "description": "Average monthly operating hours used for predictive scheduling." },
-        "lastMajorHours": { "type": "number", "description": "Running hours at last major overhaul (e.g., 60,000h)." },
-        "defectText": { "type": "string", "description": "Current defect description or RAS." },
-        "solutionText": { "type": "string", "description": "Planned corrective action or spare parts wait." },
-        "observationText": { "type": "string", "description": "Operational notes or next milestone observation." },
-        "revisionEndMonth": { "type": "string", "description": "Optional YYYY-MM end month if overhaul is currently underway." },
-        "linkedOrderRef": { "type": "string", "description": "Optional linked DA or LC purchase reference." },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Owner Firebase Auth UID." },
+        "chunkCount": { "type": "integer", "description": "Number of stored spare parts chunks (0..100)." },
+        "totalItems": { "type": "integer", "description": "Total number of spare parts items (0..200000)." },
+        "lastUpdatedAt": { "type": "string", "maxLength": 64, "description": "ISO timestamp of last catalog import." },
+        "lastUpdatedMonth": { "type": "string", "maxLength": 20, "description": "YYYY-MM month key of last update." },
+        "lastImportFileName": { "type": "string", "maxLength": 255, "description": "Source JSON filename." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
       },
       "required": [
         "userId",
-        "orderNumber",
-        "code",
-        "name",
-        "category",
-        "status",
-        "currentHours",
-        "previousHours",
-        "hasHourCounter",
-        "fixedCounter",
-        "monthlyAvgHours",
-        "lastMajorHours",
-        "defectText",
-        "solutionText",
-        "observationText",
-        "revisionEndMonth",
-        "linkedOrderRef",
+        "chunkCount",
+        "totalItems",
         "createdAt",
         "updatedAt"
       ]
     },
-    "HourReading": {
-      "title": "HourReading",
-      "description": "Weekly running-hours log snapshot for auditability and trend tracking.",
+    "SparePartsChunk": {
+      "title": "SparePartsChunk",
+      "description": "Bounded chunk of global spare parts catalog entries (<= 450 KB per document).",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
-        "readingDate": { "type": "string", "description": "Reading date string (DD/MM/YYYY)." },
-        "note": { "type": "string", "description": "Optional summary note for this weekly update." },
-        "updatedCount": { "type": "integer", "description": "Number of counters updated in this batch." },
-        "totalGtgHours": { "type": "number", "description": "Sum of GTG 1-4 hours at this reading." },
-        "totalSdmoHours": { "type": "number", "description": "Sum of SDMO 1-8 hours at this reading." },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Owner Firebase Auth UID." },
+        "index": { "type": "integer", "description": "Zero-based chunk index (0..99)." },
+        "items": { "type": "array", "description": "Bounded list of spare part objects (<= 5000 items)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
       },
-      "required": [
-        "userId",
-        "readingDate",
-        "note",
-        "updatedCount",
-        "totalGtgHours",
-        "totalSdmoHours",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["userId", "index", "items", "createdAt", "updatedAt"]
     },
-    "MaintenanceOverride": {
-      "title": "MaintenanceOverride",
-      "description": "Manual override or completion marker for a specific cell in the 24-month predictive planning matrix.",
+    "EquipmentSparePartsMetaDoc": {
+      "title": "EquipmentSparePartsMetaDoc",
+      "description": "Metadata describing chunked equipment nomenclature spare parts stored for the signed-in user.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
-        "equipmentKey": { "type": "string", "description": "Target row identifier (e.g., gtg_1, sdmo_2, turbo_gtg_1)." },
-        "year": { "type": "integer", "description": "Calendar year of cell." },
-        "month": { "type": "integer", "description": "Calendar month 1..12." },
-        "label": { "type": "string", "description": "Short cell label (e.g., 81 000h, M8, Révision)." },
-        "cellType": {
-          "type": "string",
-          "enum": ["OVERDUE", "MAJOR", "DONE", "INTERMEDIATE", "MINOR", "CLEAR"],
-          "description": "Color-coded maintenance status."
-        },
-        "note": { "type": "string", "description": "Optional justification or intervention detail." },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Owner Firebase Auth UID." },
+        "chunkCount": { "type": "integer", "description": "Number of stored equipment spare parts chunks (0..100)." },
+        "totalItems": { "type": "integer", "description": "Total number of equipment spare parts entries (0..100000)." },
+        "clientUpdatedAt": { "type": "string", "maxLength": 64, "description": "Client ISO timestamp for cache invalidation." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
       },
-      "required": [
-        "userId",
-        "equipmentKey",
-        "year",
-        "month",
-        "label",
-        "cellType",
-        "note",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["userId", "chunkCount", "totalItems", "clientUpdatedAt", "createdAt", "updatedAt"]
     },
-    "PurchaseOrder": {
-      "title": "PurchaseOrder",
-      "description": "Ongoing DA/LC spare parts or overhaul purchase order for GTG and SDMO.",
+    "EquipmentSparePartsChunk": {
+      "title": "EquipmentSparePartsChunk",
+      "description": "Bounded chunk of equipment nomenclature spare part entries (<= 300 KB per document).",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
-        "orderNumber": { "type": "integer", "description": "Sequential row number." },
-        "daNumber": { "type": "string", "description": "Purchase requisition (DA) reference." },
-        "lcNumber": { "type": "string", "description": "Purchase order / LC reference." },
-        "designation": { "type": "string", "description": "Description of spare parts or service." },
-        "status": {
-          "type": "string",
-          "enum": ["LIVRE", "PARTIEL", "CONFIRME", "EN_ATTENTE", "ANNULE"],
-          "description": "Delivery or confirmation status."
-        },
-        "observation": { "type": "string", "description": "Raw observation note." },
-        "linkedEquipment": { "type": "string", "description": "Optional related equipment code." },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Owner Firebase Auth UID." },
+        "index": { "type": "integer", "description": "Zero-based chunk index (0..99)." },
+        "items": { "type": "array", "description": "Bounded list of equipment spare part objects (<= 5000 items)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
       },
-      "required": [
-        "userId",
-        "orderNumber",
-        "daNumber",
-        "lcNumber",
-        "designation",
-        "status",
-        "observation",
-        "linkedEquipment",
-        "createdAt",
-        "updatedAt"
-      ]
-    },
-    "DefectRecord": {
-      "title": "DefectRecord",
-      "description": "Observed technical defect or anomaly entry for plant equipment and auxiliaries.",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
-        "orderNumber": { "type": "integer", "description": "Sequential row number." },
-        "equipmentName": { "type": "string", "description": "Affected equipment or group (e.g., GTG 3, GE 1 Base vie, Auxiliaires)." },
-        "description": { "type": "string", "description": "Detailed defect description." },
-        "service": { "type": "string", "description": "Responsible department (e.g., Service Mécanique)." },
-        "observation": { "type": "string", "description": "Additional operating constraint or note." },
-        "status": {
-          "type": "string",
-          "enum": ["OUVERT", "EN_COURS", "RESOLU"],
-          "description": "Resolution tracking status."
-        },
-        "observedDate": { "type": "string", "description": "Observation date string (DD/MM/YYYY)." },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
-      },
-      "required": [
-        "userId",
-        "orderNumber",
-        "equipmentName",
-        "description",
-        "service",
-        "observation",
-        "status",
-        "observedDate",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["userId", "index", "items", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
-    "/users/{userId}/plantProfile/{profileId}": {
-      "schema": { "$ref": "#/entities/PlantProfile" },
-      "description": "Per-user NOCIBE power plant profile, planning horizon, and PDF signatories."
+    "/users/{userId}/plantState/{stateId}": {
+      "schema": { "$ref": "#/entities/PlantState" },
+      "description": "User-owned NOCIBE power plant workspace state synchronized in real time."
     },
-    "/users/{userId}/equipments/{equipmentId}": {
-      "schema": { "$ref": "#/entities/Equipment" },
-      "description": "Per-user list of power plant equipments, running hours, and current status."
+    "/users/{userId}/sparePartsMeta/{metaId}": {
+      "schema": { "$ref": "#/entities/SparePartsMetaDoc" },
+      "description": "User-owned metadata for chunked global spare parts catalog."
     },
-    "/users/{userId}/hourReadings/{readingId}": {
-      "schema": { "$ref": "#/entities/HourReading" },
-      "description": "Per-user historical log of weekly running-hours updates."
+    "/users/{userId}/sparePartsChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/SparePartsChunk" },
+      "description": "User-owned chunked global spare parts catalog documents."
     },
-    "/users/{userId}/maintenanceOverrides/{overrideId}": {
-      "schema": { "$ref": "#/entities/MaintenanceOverride" },
-      "description": "Per-user manual overrides and completed markers on predictive Gantt cells."
+    "/users/{userId}/equipmentSparePartsMeta/{metaId}": {
+      "schema": { "$ref": "#/entities/EquipmentSparePartsMetaDoc" },
+      "description": "User-owned metadata for chunked equipment spare parts nomenclature."
     },
-    "/users/{userId}/purchaseOrders/{orderId}": {
-      "schema": { "$ref": "#/entities/PurchaseOrder" },
-      "description": "Per-user ongoing DA/LC purchase orders for GTG and SDMO."
-    },
-    "/users/{userId}/defects/{defectId}": {
-      "schema": { "$ref": "#/entities/DefectRecord" },
-      "description": "Per-user observed technical defects and situations list."
+    "/users/{userId}/equipmentSparePartsChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/EquipmentSparePartsChunk" },
+      "description": "User-owned chunked equipment spare parts nomenclature documents."
     }
   }
 }
