@@ -5,13 +5,15 @@ import {
   computeQtyPerUnit,
   computeSurplusQty,
   EMPTY_EQUIPMENT_SPARE_PART_FILTERS,
+  EQUIPMENT_NOMENCLATURE_PROFILES,
   filterEquipmentSpareParts,
   matchManufacturerRefToStore,
   mergeEquipmentSpareParts,
   normalizeEquipmentSparePartsBaseQty,
   parseEquipmentNomenclatureWorkbook,
+  resolveNomenclatureProfiles,
 } from './equipmentSpareParts';
-import { EquipmentSparePart, SparePart } from '../types/nocibe';
+import { Equipment, EquipmentSparePart, SparePart } from '../types/nocibe';
 
 async function buildWorkbookBuffer(sheetName: string, sheetData: unknown[][]): Promise<ArrayBuffer> {
   const wb = new ExcelJS.Workbook();
@@ -455,5 +457,81 @@ describe('equipmentSpareParts', () => {
       code_article: '',
       matchSource: 'unmatched',
     });
+  });
+
+  it('expose les 4 familles de nomenclature et calcule fleetUnits dynamiquement', () => {
+    expect(EQUIPMENT_NOMENCLATURE_PROFILES.map((p) => p.id)).toEqual([
+      'gtg',
+      'sdmo',
+      'auxiliary',
+      'compressor',
+    ]);
+
+    const mockEquipments = [
+      { category: 'GTG' },
+      { category: 'GTG' },
+      { category: 'SDMO' },
+      { category: 'SDMO' },
+      { category: 'SDMO' },
+      { category: 'AUXILIARY' },
+      { category: 'COMPRESSOR' },
+      { category: 'COMPRESSOR' },
+    ] as Pick<Equipment, 'category'>[];
+
+    const resolved = resolveNomenclatureProfiles(mockEquipments as Equipment[]);
+    expect(resolved.find((p) => p.id === 'gtg')?.fleetUnits).toBe(2);
+    expect(resolved.find((p) => p.id === 'sdmo')?.fleetUnits).toBe(3);
+    expect(resolved.find((p) => p.id === 'auxiliary')?.fleetUnits).toBe(1);
+    expect(resolved.find((p) => p.id === 'compressor')?.fleetUnits).toBe(2);
+  });
+
+  it('préserve les pièces Cyl des familles GTG/SDMO lors de la normalisation multi-familles', () => {
+    const mixed: EquipmentSparePart[] = [
+      {
+        id: 'gtg::L15000-120',
+        familyId: 'gtg',
+        manufacturerRef: 'L15000-120',
+        sectionNo: 'L15000',
+        subsystem: 'Liner',
+        itemNo: '120',
+        designation: 'Flame ring',
+        baseQtyType: 'Cyl',
+        baseQty: 2,
+        notes: '',
+        code_article: '',
+      },
+      {
+        id: 'sdmo::S37500-1',
+        familyId: 'sdmo',
+        manufacturerRef: 'S37500-1',
+        sectionNo: 'S37500',
+        subsystem: 'Culasse',
+        itemNo: '1',
+        designation: 'Joint culasse',
+        baseQtyType: 'Cyl',
+        baseQty: 12,
+        notes: '',
+        code_article: '',
+      },
+      {
+        id: 'auxiliary::AL-1',
+        familyId: 'auxiliary',
+        manufacturerRef: 'AL-1',
+        sectionNo: 'BOL',
+        subsystem: 'Bol',
+        itemNo: '1',
+        designation: 'Joint bol',
+        baseQtyType: 'Cyl',
+        baseQty: 1,
+        notes: '',
+        code_article: '',
+      },
+    ];
+
+    const normalized = normalizeEquipmentSparePartsBaseQty(mixed, 1);
+    expect(normalized.changed).toBe(false);
+    expect(normalized.items[0].baseQtyType).toBe('Cyl');
+    expect(normalized.items[1].baseQtyType).toBe('Cyl');
+    expect(normalized.items[2].baseQtyType).toBe('Cyl');
   });
 });

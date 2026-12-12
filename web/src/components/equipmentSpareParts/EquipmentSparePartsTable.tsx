@@ -63,7 +63,7 @@ export const EquipmentSparePartsTable: React.FC<Props> = ({ state, actions }) =>
                       ['designation', 'Désignation'],
                       ['baseQtyType', 'Base'],
                       ['qtyInstalled', 'Qté installée'],
-                      ['fleetQty', `Parc ${profile.fleetUnits} GTG`],
+                      ['fleetQty', `Parc (${profile.fleetUnits} u.)`],
                       ['code_article', 'Code Article Magasin'],
                       ['qte_dispo', 'Stock Dispo'],
                       ['en_da_cmd', 'En DA / Cmd'],

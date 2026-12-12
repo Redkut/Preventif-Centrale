@@ -37,6 +37,7 @@ import {
   saveSparePartsToIdb,
 } from './data/sparePartsStorage';
 import { removeOverride, saveOverride } from './domain/completion';
+import { buildWeeklyReadingEntries } from './domain/equipmentRelations';
 import {
   DEFAULT_SPARE_PARTS_META,
   getCurrentMonthKey,
@@ -263,23 +264,32 @@ export function App() {
       .filter((e) => e.category === 'SDMO')
       .reduce((s, e) => s + e.currentHours, 0);
 
-    setData((prev) => ({
-      ...prev,
-      profile: { ...prev.profile, lastReadingDate: readingDate },
-      equipments: updatedEquipments,
-      hourReadings: [
-        {
-          id: `reading_${Date.now()}`,
-          readingDate,
-          note,
-          updatedCount: updatedEquipments.length,
-          totalGtgHours: totalGtg,
-          totalSdmoHours: totalSdmo,
-          createdAtMillis: Date.now(),
-        },
-        ...prev.hourReadings,
-      ],
-    }));
+    setData((prev) => {
+      const entries = buildWeeklyReadingEntries(prev.equipments, updatedEquipments);
+      const changedCount = entries.filter((item) => item.deltaHours !== 0).length;
+      return {
+        ...prev,
+        profile: { ...prev.profile, lastReadingDate: readingDate },
+        equipments: updatedEquipments,
+        hourReadings: [
+          {
+            id: `reading_${Date.now()}`,
+            readingDate,
+            note,
+            updatedCount: changedCount > 0 ? changedCount : entries.length,
+            totalGtgHours: totalGtg,
+            totalSdmoHours: totalSdmo,
+            createdAtMillis: Date.now(),
+            entries,
+          },
+          ...prev.hourReadings,
+        ],
+      };
+    });
+  };
+
+  const handleBatchUpdateEquipments = (nextEquipments: Equipment[]) => {
+    setData((prev) => ({ ...prev, equipments: nextEquipments }));
   };
 
   const handleSaveOverride = (ov: MaintenanceOverride) => {
@@ -680,12 +690,14 @@ export function App() {
             onSaveDefect={handleSaveDefect}
             onDeleteDefect={handleDeleteDefect}
             onSaveTurboUnits={(turboUnits) => setData((prev) => ({ ...prev, turboUnits }))}
+            onSaveOverride={handleSaveOverride}
           />
         )}
         {tab === 'spareParts' && (
           <SparePartsPage
             spareParts={spareParts}
             equipmentSpareParts={equipmentSpareParts}
+            equipments={data.equipments}
             meta={sparePartsMeta}
             syncProgress={spareSyncProgress}
             syncError={spareSyncError}
@@ -699,6 +711,7 @@ export function App() {
           <HistoryPage
             data={data}
             onSubmitWeeklyReading={handleWeeklyReading}
+            onBatchUpdateEquipments={handleBatchUpdateEquipments}
           />
         )}
         {tab === 'pdf' && (

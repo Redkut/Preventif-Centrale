@@ -1,10 +1,22 @@
-import React, { useId, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import React, { useId, useMemo, useState } from 'react';
+import { CheckCircle2, Plus, Trash2 } from 'lucide-react';
+import { MaintenanceProgressBar } from '../components/MaintenanceProgressBar';
 import { TierConfigurator } from '../components/TierConfigurator';
 import { TurboUnitsPanel } from '../components/TurboUnitsPanel';
 import {
+  getLinkedDefectsForEquipment,
+  getLinkedOrdersForEquipment,
+} from '../domain/equipmentRelations';
+import {
+  computeEquipmentMilestone,
+  computeOverhaulMilestone,
   formatHours,
   getEffectiveMaintenanceTiers,
+  getNextMaintenanceLevel,
+  monthNameShort,
+  normalizeGammeKey,
+  parseReadingYearMonth,
+  URGENCY_LABELS,
 } from '../domain/scheduleEngine';
 import {
   DEFECT_STATUS_LABELS,
@@ -15,6 +27,7 @@ import {
   Equipment,
   EquipmentCategory,
   EquipmentStatus,
+  MaintenanceOverride,
   NocibeStoreData,
   ORDER_STATUS_LABELS,
   OrderStatus,
@@ -31,6 +44,7 @@ interface Props {
   onSaveDefect: (def: DefectRecord) => void;
   onDeleteDefect: (id: string) => void;
   onSaveTurboUnits?: (units: TurboUnit[]) => void;
+  onSaveOverride?: (ov: MaintenanceOverride) => void;
 }
 
 export const EquipmentOrdersPage: React.FC<Props> = ({
@@ -42,6 +56,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
   onSaveDefect,
   onDeleteDefect,
   onSaveTurboUnits,
+  onSaveOverride,
 }) => {
   const idPrefix = useId();
   const [subTab, setSubTab] = useState<'equipments' | 'turbos' | 'orders' | 'defects'>('equipments');
@@ -52,6 +67,61 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
   const [editingDefect, setEditingDefect] = useState<DefectRecord | null>(null);
   const [editingEquipment, setEditingEquipment] = useState<Equipment | null>(null);
   const [pendingDeleteEquipment, setPendingDeleteEquipment] = useState<Equipment | null>(null);
+
+  const [defaultReadingYear, defaultReadingMonth] = useMemo(
+    () => parseReadingYearMonth(data.profile.lastReadingDate),
+    [data.profile.lastReadingDate]
+  );
+  const [validatingEq, setValidatingEq] = useState<Equipment | null>(null);
+  const [valTierId, setValTierId] = useState('');
+  const [valYear, setValYear] = useState(defaultReadingYear);
+  const [valMonth, setValMonth] = useState(defaultReadingMonth);
+  const [valCounter, setValCounter] = useState('');
+  const [valNote, setValNote] = useState('');
+
+  const openValidateMaintModal = (eq: Equipment) => {
+    const tiers = getEffectiveMaintenanceTiers(eq);
+    const milestone = computeEquipmentMilestone(eq, data.profile.lastReadingDate);
+    const matchedTier = tiers.find(
+      (t) =>
+        normalizeGammeKey(t.gammeLabel) === normalizeGammeKey(milestone.gammeLabel) &&
+        t.tierType === milestone.tierType
+    );
+    setValidatingEq(eq);
+    setValTierId(matchedTier?.id ?? tiers[0]?.id ?? '');
+    setValYear(defaultReadingYear);
+    setValMonth(defaultReadingMonth);
+    setValCounter(String(eq.currentHours));
+    setValNote('');
+  };
+
+  const handleConfirmValidateMaint = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validatingEq || !onSaveOverride) return;
+    const tiers = getEffectiveMaintenanceTiers(validatingEq);
+    const tier = tiers.find((t) => t.id === valTierId) ?? tiers[0];
+    if (!tier) return;
+    const milestone = computeEquipmentMilestone(validatingEq, data.profile.lastReadingDate);
+    const sameTier =
+      normalizeGammeKey(tier.gammeLabel) === normalizeGammeKey(milestone.gammeLabel);
+    const period = `${monthNameShort(valMonth)} ${valYear}`;
+
+    onSaveOverride({
+      id: `${validatingEq.id}_${valYear}_${valMonth}`,
+      equipmentKey: validatingEq.id,
+      year: valYear,
+      month: valMonth,
+      label: tier.gammeLabel,
+      gammeLabel: tier.gammeLabel,
+      tierType: tier.tierType,
+      completionCounterHours: validatingEq.hasHourCounter ? Number(valCounter) : undefined,
+      occurrenceNumber: sameTier ? milestone.occurrenceNumber : undefined,
+      targetCounterHours: sameTier ? milestone.targetCounterHours : undefined,
+      cellType: 'DONE',
+      note: valNote.trim() || `Entretien validé depuis Équipements (${period})`,
+    });
+    setValidatingEq(null);
+  };
 
   const q = search.trim().toLowerCase();
 
@@ -227,12 +297,12 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                 <tr>
                   <th>Code</th>
                   <th>Nom</th>
-                  <th>Catégorie</th>
                   <th>Statut</th>
                   <th>Heures</th>
-                  <th>Dernière maint.</th>
+                  <th>Prochain jalon &amp; Overhaul</th>
+                  <th>DA &amp; Défauts</th>
                   <th>Observation</th>
-                  <th></th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -250,54 +320,176 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                       e.name.toLowerCase().includes(q)
                     );
                   })
-                  .map((eq) => (
-                    <tr
-                      key={eq.id}
-                      className="cursor-pointer"
-                      onClick={() => setEditingEquipment({ ...eq })}
-                    >
-                      <td>
-                        <strong>{eq.code}</strong>
-                      </td>
-                      <td>{eq.name}</td>
-                      <td>{EQUIPMENT_CATEGORY_LABELS[eq.category]}</td>
-                      <td>
-                        <span
-                          className={`pill ${
-                            eq.status === 'M'
-                              ? 'green'
-                              : eq.status === 'A'
-                              ? 'red'
-                              : 'amber'
-                          }`}
-                        >
-                          {EQUIPMENT_STATUS_LABELS[eq.status]}
-                        </span>
-                      </td>
-                      <td>{eq.hasHourCounter ? formatHours(eq.currentHours) : '—'}</td>
-                      <td>
-                        <div>
-                          {eq.lastMajorHours > 0 ? formatHours(eq.lastMajorHours) : '—'}
-                        </div>
-                        {eq.lastMaintenanceDate && (
+                  .map((eq) => {
+                    const milestone = eq.hasHourCounter
+                      ? computeEquipmentMilestone(eq, data.profile.lastReadingDate)
+                      : null;
+                    const overhaul =
+                      milestone && eq.hasHourCounter
+                        ? computeOverhaulMilestone(
+                            eq,
+                            data.profile.lastReadingDate,
+                            milestone
+                          )
+                        : null;
+                    const linkedOrders = getLinkedOrdersForEquipment(
+                      eq,
+                      data.purchaseOrders
+                    );
+                    const activeDefects = getLinkedDefectsForEquipment(
+                      eq,
+                      data.defects
+                    ).filter((d) => d.status !== 'RESOLU');
+
+                    return (
+                      <tr
+                        key={eq.id}
+                        className="cursor-pointer"
+                        onClick={() => setEditingEquipment({ ...eq })}
+                      >
+                        <td>
+                          <strong>{eq.code}</strong>
                           <div className="text-muted-xs">
-                            {eq.lastMaintenanceDate}
+                            {EQUIPMENT_CATEGORY_LABELS[eq.category]}
                           </div>
-                        )}
-                      </td>
-                      <td>{eq.observationText}</td>
-                      <td onClick={(e) => e.stopPropagation()}>
-                        <button
-                          className="btn btn-danger cell-pad-xs"
-                          onClick={() => setPendingDeleteEquipment(eq)}
-                          title="Supprimer"
-                          aria-label={`Supprimer l'équipement ${eq.code}`}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td>{eq.name}</td>
+                        <td>
+                          <span
+                            className={`pill ${
+                              eq.status === 'M'
+                                ? 'green'
+                                : eq.status === 'A'
+                                ? 'red'
+                                : 'amber'
+                            }`}
+                          >
+                            {EQUIPMENT_STATUS_LABELS[eq.status]}
+                          </span>
+                        </td>
+                        <td>
+                          <div>{eq.hasHourCounter ? formatHours(eq.currentHours) : '—'}</div>
+                          {eq.hasHourCounter && (
+                            <div className="text-muted-xs">
+                              Maj : {eq.lastMajorHours > 0 ? formatHours(eq.lastMajorHours) : '—'}
+                              {eq.lastMaintenanceDate ? ` (${eq.lastMaintenanceDate})` : ''}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ minWidth: 230 }}>
+                          {!milestone ? (
+                            <span className="text-muted-12">Sans compteur horaire</span>
+                          ) : milestone.urgency === 'OUT_OF_SERVICE' ? (
+                            <span className="pill amber">
+                              {URGENCY_LABELS[milestone.urgency]}
+                            </span>
+                          ) : (
+                            <div>
+                              <div className="row-center-wrap-8" style={{ gap: 6 }}>
+                                <strong style={{ fontSize: 12 }}>
+                                  {milestone.gammeLabel}
+                                </strong>
+                                <span className="pill blue">
+                                  {milestone.occurrenceLabel}
+                                </span>
+                                <span
+                                  className={`pill ${
+                                    milestone.urgency === 'OVERDUE'
+                                      ? 'red'
+                                      : milestone.urgency === 'IMMINENT' ||
+                                        milestone.urgency === 'REVISION'
+                                      ? 'amber'
+                                      : 'green'
+                                  }`}
+                                >
+                                  {milestone.estimatedMonthLabel}
+                                </span>
+                              </div>
+                              <div style={{ marginTop: 4 }}>
+                                {(!overhaul || !overhaul.sameAsNextMaintenance) && (
+                                  <MaintenanceProgressBar
+                                    title="Prochain entretien"
+                                    progressRatio={milestone.progressFraction}
+                                    remainingHours={milestone.remainingHours}
+                                    targetText={`cible ${formatHours(milestone.nextTargetHours)}`}
+                                    dateText={milestone.estimatedDate}
+                                    level={getNextMaintenanceLevel(milestone.remainingHours)}
+                                  />
+                                )}
+                                {overhaul && (
+                                  <MaintenanceProgressBar
+                                    title={`Overhaul ${formatHours(overhaul.intervalHours)}`}
+                                    progressRatio={overhaul.progressRatio}
+                                    remainingHours={overhaul.remainingHours}
+                                    targetText={`cible ${formatHours(overhaul.targetCounterHours)}`}
+                                    dateText={overhaul.estimatedDate}
+                                    level={overhaul.level}
+                                  />
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          {linkedOrders.length === 0 && activeDefects.length === 0 ? (
+                            <span className="text-muted-12">—</span>
+                          ) : (
+                            <div className="linked-badges-wrap">
+                              {linkedOrders.map((po) => (
+                                <span
+                                  key={po.id}
+                                  className={`pill ${
+                                    po.status === 'LIVRE'
+                                      ? 'green'
+                                      : po.status === 'ANNULE'
+                                      ? 'neutral'
+                                      : 'blue'
+                                  }`}
+                                  title={`${po.designation} (${ORDER_STATUS_LABELS[po.status]})`}
+                                >
+                                  {po.daNumber || po.lcNumber}
+                                  {po.daNumber && po.lcNumber ? ` / ${po.lcNumber}` : ''}
+                                </span>
+                              ))}
+                              {activeDefects.map((def) => (
+                                <span
+                                  key={def.id}
+                                  className={`pill ${def.status === 'EN_COURS' ? 'amber' : 'red'}`}
+                                  title={def.description}
+                                >
+                                  ⚠ {DEFECT_STATUS_LABELS[def.status]}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td>{eq.observationText}</td>
+                        <td onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
+                          <div className="row-center-wrap-8" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                            {eq.hasHourCounter && onSaveOverride && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => openValidateMaintModal(eq)}
+                                title="Valider un entretien effectué (synchronisé avec le Planning Gantt)"
+                              >
+                                <CheckCircle2 size={14} /> Valider
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-danger cell-pad-xs"
+                              onClick={() => setPendingDeleteEquipment(eq)}
+                              title="Supprimer"
+                              aria-label={`Supprimer l'équipement ${eq.code}`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </div>
@@ -701,6 +893,20 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
               </div>
             </div>
             <div className="modal-footer">
+              {editingEquipment.hasHourCounter && onSaveOverride && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ marginRight: 'auto' }}
+                  onClick={() => {
+                    const target = editingEquipment;
+                    setEditingEquipment(null);
+                    openValidateMaintModal(target);
+                  }}
+                >
+                  <CheckCircle2 size={14} /> Saisir entretien (DONE)
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -764,9 +970,38 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
             </div>
             <div className="field">
               <label htmlFor={`${idPrefix}-po-equipment`}>Équipement concerné</label>
+              <select
+                id={`${idPrefix}-po-equipment-select`}
+                aria-label="Sélection rapide dans le parc (DA)"
+                value={
+                  data.equipments.some((eq) => eq.code === editingOrder.linkedEquipment) ||
+                  editingOrder.linkedEquipment === 'SDMO 1..8' ||
+                  editingOrder.linkedEquipment === 'GTG 1..4'
+                    ? editingOrder.linkedEquipment
+                    : '__CUSTOM__'
+                }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val !== '__CUSTOM__') {
+                    setEditingOrder({ ...editingOrder, linkedEquipment: val });
+                  }
+                }}
+                style={{ marginBottom: 6 }}
+              >
+                <option value="__CUSTOM__">Multi-équipements / Saisie libre</option>
+                <option value="GTG 1..4">GTG 1..4 (Tous les GTG)</option>
+                <option value="SDMO 1..8">SDMO 1..8 (Tous les SDMO)</option>
+                {data.equipments.map((eq) => (
+                  <option key={eq.id} value={eq.code}>
+                    {eq.code} — {eq.name}
+                  </option>
+                ))}
+              </select>
               <input
                 id={`${idPrefix}-po-equipment`}
                 type="text"
+                list={`${idPrefix}-equipments-datalist`}
+                placeholder="Ex: GTG 2 ou GTG 2 / SDMO 4"
                 value={editingOrder.linkedEquipment}
                 onChange={(e) =>
                   setEditingOrder({
@@ -838,9 +1073,34 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
             <h3>{editingDefect.equipmentName ? `Défaut — ${editingDefect.equipmentName}` : 'Signaler un défaut'}</h3>
             <div className="field">
               <label htmlFor={`${idPrefix}-def-equipment`}>Équipement</label>
+              <select
+                id={`${idPrefix}-def-equipment-select`}
+                aria-label="Sélection rapide dans le parc (Défaut)"
+                value={
+                  data.equipments.some((eq) => eq.code === editingDefect.equipmentName)
+                    ? editingDefect.equipmentName
+                    : '__CUSTOM__'
+                }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val !== '__CUSTOM__') {
+                    setEditingDefect({ ...editingDefect, equipmentName: val });
+                  }
+                }}
+                style={{ marginBottom: 6 }}
+              >
+                <option value="__CUSTOM__">Saisie libre / autre équipement</option>
+                {data.equipments.map((eq) => (
+                  <option key={eq.id} value={eq.code}>
+                    {eq.code} — {eq.name}
+                  </option>
+                ))}
+              </select>
               <input
                 id={`${idPrefix}-def-equipment`}
                 type="text"
+                list={`${idPrefix}-equipments-datalist`}
+                placeholder="Ex: GTG 2"
                 value={editingDefect.equipmentName}
                 onChange={(e) =>
                   setEditingDefect({
@@ -942,7 +1202,120 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
           </form>
         </div>
       )}
+
+      <datalist id={`${idPrefix}-equipments-datalist`}>
+        {data.equipments.map((eq) => (
+          <option key={eq.id} value={eq.code}>
+            {eq.name}
+          </option>
+        ))}
+      </datalist>
       </>
+      )}
+
+      {validatingEq && (
+        <div className="modal-backdrop" onClick={() => setValidatingEq(null)}>
+          <form
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Valider entretien ${validatingEq.code}`}
+            onSubmit={handleConfirmValidateMaint}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3>Valider un entretien — {validatingEq.code}</h3>
+            <p className="text-muted-12" style={{ marginBottom: 12 }}>
+              Synchronisé automatiquement avec le Planning Gantt (cellule marquée « Déjà effectué »).
+            </p>
+            <div className="field">
+              <label htmlFor={`${idPrefix}-val-tier`}>Palier réalisé</label>
+              <select
+                id={`${idPrefix}-val-tier`}
+                value={valTierId}
+                onChange={(e) => setValTierId(e.target.value)}
+                required
+              >
+                {getEffectiveMaintenanceTiers(validatingEq).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.gammeLabel} ({t.intervalHours.toLocaleString('fr-FR')} h)
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="modal-grid-2">
+              <div className="field">
+                <label htmlFor={`${idPrefix}-val-month`}>Mois</label>
+                <select
+                  id={`${idPrefix}-val-month`}
+                  value={valMonth}
+                  onChange={(e) => setValMonth(Number(e.target.value))}
+                >
+                  {Array.from({ length: 12 }, (_, idx) => idx + 1).map((m) => (
+                    <option key={m} value={m}>
+                      {monthNameShort(m)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor={`${idPrefix}-val-year`}>Année</label>
+                <input
+                  id={`${idPrefix}-val-year`}
+                  type="number"
+                  min={data.profile.planningStartYear}
+                  max={data.profile.planningEndYear}
+                  value={valYear}
+                  onChange={(e) => setValYear(Number(e.target.value) || defaultReadingYear)}
+                  required
+                />
+              </div>
+            </div>
+            {validatingEq.hasHourCounter && (
+              <div className="field">
+                <label htmlFor={`${idPrefix}-val-counter`}>
+                  Compteur au moment de l&apos;entretien (h)
+                </label>
+                <input
+                  id={`${idPrefix}-val-counter`}
+                  type="number"
+                  step="any"
+                  min={
+                    getEffectiveMaintenanceTiers(validatingEq).find((t) => t.id === valTierId)
+                      ?.tierType === 'MAJOR'
+                      ? validatingEq.lastMajorHours
+                      : 0
+                  }
+                  max={validatingEq.currentHours}
+                  value={valCounter}
+                  onChange={(e) => setValCounter(e.target.value)}
+                  required
+                />
+              </div>
+            )}
+            <div className="field">
+              <label htmlFor={`${idPrefix}-val-note`}>Note / Observation</label>
+              <input
+                id={`${idPrefix}-val-note`}
+                type="text"
+                value={valNote}
+                onChange={(e) => setValNote(e.target.value)}
+                placeholder="Ex: Vidange + filtres réalisés"
+              />
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setValidatingEq(null)}
+              >
+                Annuler
+              </button>
+              <button type="submit" className="btn btn-primary">
+                Valider &amp; Synchroniser Gantt
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {pendingDeleteEquipment && (

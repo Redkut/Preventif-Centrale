@@ -8,7 +8,6 @@ import {
   Upload,
   Wrench,
 } from 'lucide-react';
-import { EQUIPMENT_NOMENCLATURE_PROFILES } from '../../domain/equipmentSpareParts';
 import { EquipmentNomenclatureFamilyId } from '../../types/nocibe';
 import { EquipmentSparePartsState } from './useEquipmentSparePartsState';
 import { EquipmentSparePartsActions } from './useEquipmentSparePartsActions';
@@ -21,16 +20,15 @@ interface Props {
 export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) => {
   const {
     familyId, setFamilyId,
-    unitsMode, setUnitsMode,
     query, setQuery,
     setPage,
     fileInputRef, jsonInputRef,
     importError,
+    profiles,
     profile,
     familyParts,
     kpis,
     storeParts,
-    filteredParts,
     sortedParts,
     hasActiveFilters,
     resetAllFilters,
@@ -59,10 +57,12 @@ export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Wrench size={18} color="#2dd4bf" />
             <select
+              aria-label="Famille d'équipements pour nomenclature"
               value={familyId}
-              onChange={(e) =>
-                setFamilyId(e.target.value as EquipmentNomenclatureFamilyId)
-              }
+              onChange={(e) => {
+                setFamilyId(e.target.value as EquipmentNomenclatureFamilyId);
+                setPage(1);
+              }}
               style={{
                 minHeight: 38,
                 padding: '8px 11px',
@@ -74,9 +74,9 @@ export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) 
                 fontWeight: 600,
               }}
             >
-              {EQUIPMENT_NOMENCLATURE_PROFILES.map((p) => (
+              {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label} — {p.subtitle}
+                  {p.label} — {p.subtitle} ({p.fleetUnits} u.)
                 </option>
               ))}
             </select>
@@ -189,7 +189,9 @@ export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) 
           <div className="kpi-value text-red">
             {kpis.rupture.toLocaleString('fr-FR')}
           </div>
-          <div className="kpi-sub warn">Stock dispo &lt; besoin ({unitsMode} GTG)</div>
+          <div className="kpi-sub warn">
+            Stock dispo &lt; besoin (parc {profile.fleetUnits} unité{profile.fleetUnits > 1 ? 's' : ''})
+          </div>
         </div>
       </div>
 

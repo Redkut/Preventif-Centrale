@@ -2,6 +2,8 @@ import type ExcelJS from 'exceljs';
 import { matchNumericExpression } from './spareParts';
 import {
   BaseQtyType,
+  Equipment,
+  EquipmentCategory,
   EquipmentNomenclatureFamilyId,
   EquipmentNomenclatureProfile,
   EquipmentSparePart,
@@ -13,11 +15,59 @@ export const EQUIPMENT_NOMENCLATURE_PROFILES: EquipmentNomenclatureProfile[] = [
   {
     id: 'gtg',
     label: 'Générateur GTG',
-    subtitle: 'Hyundai Himsen 9H32/40 — 9 cylindres (GTG 1 à 4)',
+    subtitle: 'Hyundai Himsen 9H32/40 — 9 cylindres',
     cylinders: 9,
     fleetUnits: 4,
   },
+  {
+    id: 'sdmo',
+    label: 'Groupe SDMO',
+    subtitle: 'Mitsubishi S16R — 16 cylindres',
+    cylinders: 16,
+    fleetUnits: 8,
+  },
+  {
+    id: 'auxiliary',
+    label: 'Auxiliaires (Alfa Laval)',
+    subtitle: 'Séparateurs HFO/LO, Centrifugeuses & FCM',
+    cylinders: 1,
+    fleetUnits: 10,
+  },
+  {
+    id: 'compressor',
+    label: 'Compresseurs',
+    subtitle: 'Compresseurs 7 Bar, 30 Bar & Service',
+    cylinders: 1,
+    fleetUnits: 6,
+  },
 ];
+
+export const FAMILY_TO_EQUIPMENT_CATEGORY: Record<
+  EquipmentNomenclatureFamilyId,
+  EquipmentCategory
+> = {
+  gtg: 'GTG',
+  sdmo: 'SDMO',
+  auxiliary: 'AUXILIARY',
+  compressor: 'COMPRESSOR',
+};
+
+export function resolveNomenclatureProfiles(
+  equipments?: Pick<Equipment, 'category'>[]
+): EquipmentNomenclatureProfile[] {
+  if (!Array.isArray(equipments) || equipments.length === 0) {
+    return EQUIPMENT_NOMENCLATURE_PROFILES;
+  }
+
+  return EQUIPMENT_NOMENCLATURE_PROFILES.map((profile) => {
+    const targetCategory = FAMILY_TO_EQUIPMENT_CATEGORY[profile.id];
+    const count = equipments.filter((eq) => eq.category === targetCategory).length;
+    return {
+      ...profile,
+      fleetUnits: count > 0 ? count : profile.fleetUnits,
+    };
+  });
+}
 
 export type EquipmentSparePartStatusFilter =
   | 'ALL'
@@ -131,13 +181,19 @@ export function computeSurplusQty(
   return Math.max(0, storePart.qte_dispo - needed);
 }
 
+export function getFamilyCylinders(familyId: EquipmentNomenclatureFamilyId): number {
+  return EQUIPMENT_NOMENCLATURE_PROFILES.find((p) => p.id === familyId)?.cylinders ?? 9;
+}
+
 export function normalizeEquipmentSparePartsBaseQty(
   parts: EquipmentSparePart[],
   maxCylQty = 9
 ): { items: EquipmentSparePart[]; changed: boolean } {
   let changed = false;
   const items = parts.map((part) => {
-    if (part.baseQtyType === 'Cyl' && part.baseQty >= maxCylQty) {
+    const profile = EQUIPMENT_NOMENCLATURE_PROFILES.find((p) => p.id === part.familyId);
+    const threshold = profile ? profile.cylinders : maxCylQty;
+    if (part.baseQtyType === 'Cyl' && threshold > 1 && part.baseQty >= threshold) {
       changed = true;
       return { ...part, baseQtyType: 'Eng' as BaseQtyType };
     }
@@ -468,7 +524,8 @@ export async function parseEquipmentNomenclatureWorkbook(
       }
     }
 
-    if (baseQtyType === 'Cyl' && baseQty >= 9) {
+    const famCyl = getFamilyCylinders(familyId);
+    if (baseQtyType === 'Cyl' && famCyl > 1 && baseQty >= famCyl) {
       baseQtyType = 'Eng';
     }
     const rawWeight =

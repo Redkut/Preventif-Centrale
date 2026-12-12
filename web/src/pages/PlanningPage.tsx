@@ -8,12 +8,18 @@ import {
   monthNameShort,
 } from '../domain/scheduleEngine';
 import {
+  DEFECT_STATUS_LABELS,
   GANTT_CELL_LABELS,
   GanttCellType,
   MaintenanceOverride,
   NocibeStoreData,
+  ORDER_STATUS_LABELS,
 } from '../types/nocibe';
 import { canUndoCompletion } from '../domain/completion';
+import {
+  getLinkedDefectsForEquipment,
+  getLinkedOrdersForEquipment,
+} from '../domain/equipmentRelations';
 
 const GANTT_CELL_SYMBOLS: Record<GanttCellType, string> = {
   DONE: '✓',
@@ -55,6 +61,14 @@ export const PlanningPage: React.FC<Props> = ({
   const undoable = Boolean(editedEq && editedOv && canUndoCompletion(editedEq, editedOv));
   // Saisie déjà comptabilisée qui ne peut plus être annulée
   const locked = editedOv?.cellType === 'DONE' && !undoable;
+  const linkedOrders = useMemo(
+    () => (editedEq ? getLinkedOrdersForEquipment(editedEq, data.purchaseOrders) : []),
+    [editedEq, data.purchaseOrders]
+  );
+  const linkedDefects = useMemo(
+    () => (editedEq ? getLinkedDefectsForEquipment(editedEq, data.defects) : []),
+    [editedEq, data.defects]
+  );
 
   const rows = useMemo(
     () =>
@@ -283,6 +297,60 @@ export const PlanningPage: React.FC<Props> = ({
               <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 12 }}>
                 {editing.cell.tooltipText}
               </p>
+            )}
+            {editedEq && (
+              <div className="linked-entity-box">
+                <div className="linked-entity-title">
+                  Commandes DA / LC &amp; Défauts liés à {editedEq.code}
+                </div>
+                {linkedOrders.length === 0 && linkedDefects.length === 0 ? (
+                  <div className="text-muted-12">
+                    Aucune commande DA ni défaut actif rattaché à cet équipement.
+                  </div>
+                ) : (
+                  <div className="linked-entity-list">
+                    {linkedOrders.map((po) => (
+                      <div key={po.id} className="linked-entity-row">
+                        <span>
+                          <strong>{po.daNumber || po.lcNumber}</strong>
+                          {po.daNumber && po.lcNumber ? ` / ${po.lcNumber}` : ''} — {po.designation}
+                        </span>
+                        <span
+                          className={`pill ${
+                            po.status === 'LIVRE'
+                              ? 'green'
+                              : po.status === 'ANNULE'
+                              ? 'neutral'
+                              : po.status === 'CONFIRME'
+                              ? 'blue'
+                              : 'amber'
+                          }`}
+                        >
+                          {ORDER_STATUS_LABELS[po.status]}
+                        </span>
+                      </div>
+                    ))}
+                    {linkedDefects.map((def) => (
+                      <div key={def.id} className="linked-entity-row">
+                        <span>
+                          <strong>Défaut</strong> — {def.description}
+                        </span>
+                        <span
+                          className={`pill ${
+                            def.status === 'RESOLU'
+                              ? 'green'
+                              : def.status === 'EN_COURS'
+                              ? 'amber'
+                              : 'red'
+                          }`}
+                        >
+                          {DEFECT_STATUS_LABELS[def.status]}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
             <div className="field">
               <label htmlFor={`${idPrefix}-cell-type`}>Type de cellule</label>

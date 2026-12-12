@@ -3,23 +3,25 @@ import {
   computeFleetQty,
   computeSurplusQty,
   EMPTY_EQUIPMENT_SPARE_PART_FILTERS,
-  EQUIPMENT_NOMENCLATURE_PROFILES,
   EquipmentSparePartFilters,
   filterEquipmentSpareParts,
   normalizeEquipmentSparePartsBaseQty,
   relinkEquipmentPartsWithStore,
+  resolveNomenclatureProfiles,
 } from '../../domain/equipmentSpareParts';
 import {
+  Equipment,
   EquipmentNomenclatureFamilyId,
   EquipmentSparePart,
   SparePart,
 } from '../../types/nocibe';
-import { EquipmentSortKey, PAGE_SIZE, PendingImportState } from './types';
+import { EquipmentSortKey, PAGE_SIZE } from './types';
 
 export function useEquipmentSparePartsState(
   equipmentSpareParts: EquipmentSparePart[],
   storeParts: SparePart[],
-  onUpdateEquipmentSpareParts: (items: EquipmentSparePart[]) => void
+  onUpdateEquipmentSpareParts: (items: EquipmentSparePart[]) => void,
+  equipments: Equipment[] = []
 ) {
   const [familyId, setFamilyId] = useState<EquipmentNomenclatureFamilyId>('gtg');
   const [unitsMode, setUnitsMode] = useState<1 | 4>(1);
@@ -55,11 +57,14 @@ export function useEquipmentSparePartsState(
   const [editingPart, setEditingPart] = useState<EquipmentSparePart | null>(null);
   const [isNewPart, setIsNewPart] = useState(false);
 
+  const profiles = useMemo(
+    () => resolveNomenclatureProfiles(equipments),
+    [equipments]
+  );
+
   const profile = useMemo(
-    () =>
-      EQUIPMENT_NOMENCLATURE_PROFILES.find((p) => p.id === familyId) ??
-      EQUIPMENT_NOMENCLATURE_PROFILES[0],
-    [familyId]
+    () => profiles.find((p) => p.id === familyId) ?? profiles[0],
+    [profiles, familyId]
   );
 
   useEffect(() => {
@@ -129,7 +134,7 @@ export function useEquipmentSparePartsState(
         : undefined;
       if (s) {
         linked++;
-        const needed = computeFleetQty(p, profile.cylinders, unitsMode);
+        const needed = computeFleetQty(p, profile.cylinders, profile.fleetUnits);
         if (s.qte_dispo < needed) rupture++;
       } else {
         unmatched++;
@@ -142,7 +147,7 @@ export function useEquipmentSparePartsState(
       unmatched,
       rupture,
     };
-  }, [familyParts, storeMap, profile.cylinders, unitsMode]);
+  }, [familyParts, storeMap, profile.cylinders, profile.fleetUnits]);
 
   const filteredParts = useMemo(
     () =>
@@ -269,6 +274,7 @@ export function useEquipmentSparePartsState(
     modalSearch, setModalSearch,
     editingPart, setEditingPart,
     isNewPart, setIsNewPart,
+    profiles,
     profile,
     familyParts,
     storeMap,

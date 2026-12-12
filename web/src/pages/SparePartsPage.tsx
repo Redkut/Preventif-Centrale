@@ -27,11 +27,12 @@ import {
   SparePartColumnFilters,
 } from '../domain/spareParts';
 import { EquipmentSparePartsView } from '../components/EquipmentSparePartsView';
-import { EquipmentSparePart, SparePart, SparePartsMeta } from '../types/nocibe';
+import { Equipment, EquipmentSparePart, SparePart, SparePartsMeta } from '../types/nocibe';
 
 interface Props {
   spareParts: SparePart[];
   equipmentSpareParts?: EquipmentSparePart[];
+  equipments?: Equipment[];
   meta?: SparePartsMeta;
   syncProgress?: { label?: string; done: number; total: number } | null;
   syncError?: string | null;
@@ -48,6 +49,7 @@ const PAGE_SIZE = 100;
 export function SparePartsPage({
   spareParts,
   equipmentSpareParts = [],
+  equipments = [],
   meta = DEFAULT_SPARE_PARTS_META,
   syncProgress = null,
   syncError = null,
@@ -292,7 +294,7 @@ export function SparePartsPage({
             marginBottom: -2,
           }}
         >
-          Par Équipement — GTG ({equipmentSpareParts.length})
+          Par Équipement ({equipmentSpareParts.length})
         </button>
       </div>
 
@@ -330,6 +332,7 @@ export function SparePartsPage({
         <EquipmentSparePartsView
           equipmentSpareParts={equipmentSpareParts}
           storeParts={spareParts}
+          equipments={equipments}
           onUpdateEquipmentSpareParts={onUpdateEquipmentSpareParts ?? (() => {})}
         />
       ) : (

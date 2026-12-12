@@ -1,21 +1,21 @@
 :root {
   --primary: #0f3d6e;
-  --primary-dark: #09284a;
-  --primary-soft: #dce9f7;
+  --primary-dark: #081e38;
+  --primary-soft: #e0ecfa;
   --accent: #d97706;
   --accent-soft: #fef3c7;
-  --bg: #f4f6f9;
+  --bg: #f1f5f9;
   --card: #ffffff;
-  --surface-var: #e8eef5;
+  --surface-var: #e6edf5;
   --border: #cbd5e1;
   --text: #0f172a;
   --text-muted: #475569;
   --green: #15803d;
   --green-soft: #dcfce7;
   --gantt-done: #15803d;
-  --red: #c81e1e;
+  --red: #b91c1c;
   --red-soft: #fee2e2;
-  --gantt-overdue: #e02424;
+  --gantt-overdue: #dc2626;
   --gantt-major: #facc15;
   --gantt-inter: #0369a1;
   --gantt-minor: #7c3aed;
@@ -25,9 +25,9 @@
 
 [data-theme='dark'] {
   --bg: #0b121b;
-  --card: #131e2c;
-  --surface-var: #1e2d3f;
-  --border: #33475c;
+  --card: #131f2e;
+  --surface-var: #1c2c40;
+  --border: #30445b;
   --text: #f1f5f9;
   --text-muted: #94a3b8;
   --primary-soft: rgba(59, 130, 246, 0.2);
@@ -36,6 +36,7 @@
   --red: #fca5a5;
   --red-soft: rgba(239, 68, 68, 0.18);
   --accent-soft: rgba(245, 158, 11, 0.18);
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
 }
 
 * {
@@ -1652,3 +1653,57 @@ th.gantt-sticky-col {
   font-size: 12.5px;
   opacity: 0.85;
 }
+
+/* ============================================================
+   Refonte UI modérée : typographie tabulaire & badges synchronisés
+   ============================================================ */
+.kpi-value,
+td,
+.mbar,
+.gantt-cell,
+.pill,
+.reading-item-input input {
+  font-variant-numeric: tabular-nums;
+}
+
+.table-wrap table tbody tr:hover {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.linked-badges-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.linked-entity-box {
+  background: var(--surface-var);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 13px;
+  margin-bottom: 14px;
+}
+
+.linked-entity-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.linked-entity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.linked-entity-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
