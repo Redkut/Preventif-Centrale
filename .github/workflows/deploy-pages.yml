@@ -25,6 +25,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      NPM_CONFIG_WORKSPACES: "false"
     defaults:
       run:
         working-directory: web
