@@ -300,7 +300,12 @@ export function normalizeStoreData(raw: NocibeStoreData): NocibeStoreData {
           .map((sp) => ({
             code_article: String(sp.code_article).trim(),
             famille: typeof sp.famille === 'string' ? sp.famille : '',
-            entite: typeof sp.entite === 'string' ? sp.entite : '',
+            emplacement:
+              typeof sp.emplacement === 'string'
+                ? sp.emplacement
+                : typeof (sp as { entite?: unknown }).entite === 'string'
+                  ? String((sp as { entite?: unknown }).entite)
+                  : '',
             unite_stockage: typeof sp.unite_stockage === 'string' ? sp.unite_stockage : '',
             qte_dispo: Number.isFinite(Number(sp.qte_dispo)) ? Number(sp.qte_dispo) : 0,
             qte_reservee: Number.isFinite(Number(sp.qte_reservee)) ? Number(sp.qte_reservee) : 0,

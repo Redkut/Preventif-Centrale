@@ -210,7 +210,7 @@ export interface TurboUnit {
 export interface SparePart {
   code_article: string;
   famille: string;
-  entite: string;
+  emplacement: string;
   unite_stockage: string;
   qte_dispo: number;
   qte_reservee: number;

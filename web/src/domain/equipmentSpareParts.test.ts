@@ -29,7 +29,7 @@ const SAMPLE_STORE: SparePart[] = [
   {
     code_article: 'L15000-120',
     famille: 'MOTEUR',
-    entite: 'NOCIBE',
+    emplacement: 'NOCIBE',
     unite_stockage: 'EA',
     qte_dispo: 18,
     qte_reservee: 0,
@@ -41,7 +41,7 @@ const SAMPLE_STORE: SparePart[] = [
   {
     code_article: 'MAG-HYU-510106',
     famille: 'INJECTION',
-    entite: 'NOCIBE',
+    emplacement: 'NOCIBE',
     unite_stockage: 'EA',
     qte_dispo: 6,
     qte_reservee: 0,
@@ -375,7 +375,7 @@ describe('equipmentSpareParts', () => {
       {
         code_article: 'MAG-001',
         famille: 'MOTEUR',
-        entite: 'NOCIBE',
+        emplacement: 'NOCIBE',
         unite_stockage: 'EA',
         qte_dispo: 0,
         qte_reservee: 0,
@@ -387,7 +387,7 @@ describe('equipmentSpareParts', () => {
       {
         code_article: 'MAG-002',
         famille: 'MOTEUR',
-        entite: 'NOCIBE',
+        emplacement: 'NOCIBE',
         unite_stockage: 'EA',
         qte_dispo: 12,
         qte_reservee: 0,
@@ -399,7 +399,7 @@ describe('equipmentSpareParts', () => {
       {
         code_article: 'MAG-003',
         famille: 'MOTEUR',
-        entite: 'NOCIBE',
+        emplacement: 'NOCIBE',
         unite_stockage: 'EA',
         qte_dispo: 5,
         qte_reservee: 0,
@@ -411,7 +411,7 @@ describe('equipmentSpareParts', () => {
       {
         code_article: 'MAG-004',
         famille: 'MOTEUR',
-        entite: 'NOCIBE',
+        emplacement: 'NOCIBE',
         unite_stockage: 'EA',
         qte_dispo: 3,
         qte_reservee: 0,
@@ -423,7 +423,7 @@ describe('equipmentSpareParts', () => {
       {
         code_article: 'MAG-005',
         famille: 'MOTEUR',
-        entite: 'NOCIBE',
+        emplacement: 'NOCIBE',
         unite_stockage: 'EA',
         qte_dispo: 1,
         qte_reservee: 0,

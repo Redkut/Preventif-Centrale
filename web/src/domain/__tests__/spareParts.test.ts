@@ -19,7 +19,7 @@ const SAMPLE_ITEMS: SparePart[] = [
   {
     code_article: '00001',
     famille: '93-99',
-    entite: 'NOCIBE',
+    emplacement: 'NOCIBE',
     unite_stockage: 'PCS',
     qte_dispo: 34,
     qte_reservee: 13,
@@ -31,7 +31,7 @@ const SAMPLE_ITEMS: SparePart[] = [
   {
     code_article: '00142',
     famille: '41-10',
-    entite: 'CENTRALE',
+    emplacement: 'CENTRALE',
     unite_stockage: 'L',
     qte_dispo: 0,
     qte_reservee: 2,
@@ -48,7 +48,7 @@ describe('spareParts domain', () => {
       {
         code_article: '00001',
         famille: '93-99',
-        entite: 'NOCIBE',
+        emplacement: 'NOCIBE',
         unite_stockage: 'PCS',
         qte_dispo: '34,5',
         qte_reservee: 13,
@@ -60,7 +60,7 @@ describe('spareParts domain', () => {
       {
         code_article: '00001',
         famille: '93-99',
-        entite: 'NOCIBE',
+        emplacement: 'NOCIBE',
         unite_stockage: 'PCS',
         qte_dispo: 40,
         qte_reservee: 10,
@@ -92,7 +92,7 @@ describe('spareParts domain', () => {
       {
         code_article: '00999',
         famille: '41-20',
-        entite: 'NOCIBE',
+        emplacement: 'NOCIBE',
         unite_stockage: 'PCS',
         qte_dispo: 5,
         qte_reservee: 0,
@@ -138,7 +138,7 @@ describe('spareParts domain', () => {
 
     const byCol = filterSpareParts(SAMPLE_ITEMS, '', {
       ...EMPTY_SPARE_PART_FILTERS,
-      entite: 'NOCIBE',
+      emplacement: 'NOCIBE',
       qte_dispo: '>10',
     });
     expect(byCol).toHaveLength(1);
@@ -170,7 +170,7 @@ describe('spareParts domain', () => {
     expect(Object.keys(parsed[0])).toEqual([
       'code_article',
       'famille',
-      'entite',
+      'emplacement',
       'unite_stockage',
       'qte_dispo',
       'qte_reservee',

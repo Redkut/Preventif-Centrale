@@ -81,11 +81,13 @@ export function SparePartsPage({
 
   const distinctOptions = useMemo(() => {
     const familles = Array.from(new Set(spareParts.map((s) => s.famille).filter(Boolean))).sort();
-    const entites = Array.from(new Set(spareParts.map((s) => s.entite).filter(Boolean))).sort();
+    const emplacements = Array.from(
+      new Set(spareParts.map((s) => s.emplacement).filter(Boolean))
+    ).sort();
     const unites = Array.from(
       new Set(spareParts.map((s) => s.unite_stockage).filter(Boolean))
     ).sort();
-    return { familles, entites, unites };
+    return { familles, emplacements, unites };
   }, [spareParts]);
 
   const filteredItems = useMemo(
@@ -506,7 +508,7 @@ export function SparePartsPage({
               setGlobalQuery(e.target.value);
               setPage(1);
             }}
-            placeholder="Recherche globale (code article, description, famille, entité...)"
+            placeholder="Recherche globale (code article, description, famille, emplacement...)"
             style={{
               border: 'none',
               background: 'transparent',
@@ -541,7 +543,7 @@ export function SparePartsPage({
                     ['code_article', 'Code article', false],
                     ['description', 'Description', false],
                     ['famille', 'Famille', false],
-                    ['entite', 'Entité', false],
+                    ['emplacement', 'Emplacement', false],
                     ['unite_stockage', 'Unité', false],
                     ['qte_dispo', 'Qté dispo', true],
                     ['qte_reservee', 'Qté réservée', true],
@@ -604,14 +606,14 @@ export function SparePartsPage({
                 </th>
                 <th className="cell-pad-sm">
                   <select
-                    value={filters.entite}
-                    onChange={(e) => updateFilter('entite', e.target.value)}
+                    value={filters.emplacement}
+                    onChange={(e) => updateFilter('emplacement', e.target.value)}
                     style={filterInputStyle}
                   >
-                    <option value="">Toutes ({distinctOptions.entites.length})</option>
-                    {distinctOptions.entites.map((ent) => (
-                      <option key={ent} value={ent}>
-                        {ent}
+                    <option value="">Tous ({distinctOptions.emplacements.length})</option>
+                    {distinctOptions.emplacements.map((emp) => (
+                      <option key={emp} value={emp}>
+                        {emp}
                       </option>
                     ))}
                   </select>
@@ -664,7 +666,7 @@ export function SparePartsPage({
                     <td style={{ padding: '8px 10px', fontWeight: 700 }}>{item.code_article}</td>
                     <td className="cell-pad-md">{item.description}</td>
                     <td className="cell-pad-md">{item.famille}</td>
-                    <td className="cell-pad-md">{item.entite}</td>
+                    <td className="cell-pad-md">{item.emplacement}</td>
                     <td className="cell-pad-md">{item.unite_stockage}</td>
                     <td
                       style={{

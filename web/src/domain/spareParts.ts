@@ -10,7 +10,7 @@ export interface SparePartColumnFilters {
   code_article: string;
   description: string;
   famille: string;
-  entite: string;
+  emplacement: string;
   unite_stockage: string;
   qte_dispo: string;
   qte_reservee: string;
@@ -23,7 +23,7 @@ export const EMPTY_SPARE_PART_FILTERS: SparePartColumnFilters = {
   code_article: '',
   description: '',
   famille: '',
-  entite: '',
+  emplacement: '',
   unite_stockage: '',
   qte_dispo: '',
   qte_reservee: '',
@@ -137,7 +137,7 @@ export function parseSparePartsJson(rawText: string): ParseSparePartsResult {
     const item: SparePart = {
       code_article: code,
       famille: normalizeText(row.famille),
-      entite: normalizeText(row.entite),
+      emplacement: normalizeText(row.emplacement ?? row.entite),
       unite_stockage: normalizeText(row.unite_stockage),
       qte_dispo: normalizeNumber(row.qte_dispo),
       qte_reservee: normalizeNumber(row.qte_reservee),
@@ -165,7 +165,7 @@ function areSparePartsEqual(a: SparePart, b: SparePart): boolean {
   return (
     a.code_article === b.code_article &&
     a.famille === b.famille &&
-    a.entite === b.entite &&
+    a.emplacement === b.emplacement &&
     a.unite_stockage === b.unite_stockage &&
     a.qte_dispo === b.qte_dispo &&
     a.qte_reservee === b.qte_reservee &&
@@ -280,7 +280,7 @@ export function filterSpareParts(
   return items.filter((item) => {
     if (q) {
       const haystack = normalizeSearchString(
-        `${item.code_article} ${item.description} ${item.famille} ${item.entite} ${item.unite_stockage}`
+        `${item.code_article} ${item.description} ${item.famille} ${item.emplacement} ${item.unite_stockage}`
       );
       if (!haystack.includes(q)) return false;
     }
@@ -294,7 +294,7 @@ export function filterSpareParts(
     if (filters.famille && item.famille !== filters.famille) {
       return false;
     }
-    if (filters.entite && item.entite !== filters.entite) {
+    if (filters.emplacement && item.emplacement !== filters.emplacement) {
       return false;
     }
     if (filters.unite_stockage && item.unite_stockage !== filters.unite_stockage) {
@@ -315,7 +315,7 @@ export function serializeSparePartsJson(items: SparePart[]): string {
   const clean = items.map((item) => ({
     code_article: item.code_article,
     famille: item.famille,
-    entite: item.entite,
+    emplacement: item.emplacement,
     unite_stockage: item.unite_stockage,
     qte_dispo: item.qte_dispo,
     qte_reservee: item.qte_reservee,
