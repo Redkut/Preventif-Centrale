@@ -257,6 +257,10 @@ export function recordCompletedMaintenance(
   const counter = equipment.hasHourCounter
     ? input.counterHours ?? equipment.currentHours
     : equipment.lastMajorHours;
+  const nextCurrentHours =
+    equipment.hasHourCounter && counter > equipment.currentHours
+      ? counter
+      : equipment.currentHours;
 
   const trimmedNote = input.note?.trim();
   const nextObservation =
@@ -279,6 +283,7 @@ export function recordCompletedMaintenance(
   if (input.tierType === 'MAJOR' && !closesCycle) {
     return {
       ...equipment,
+      currentHours: nextCurrentHours,
       lastMaintenanceGamme: input.gammeLabel,
       lastMaintenanceCounterHours: equipment.hasHourCounter ? counter : undefined,
       lastMaintenanceDate: input.maintenanceDate,
@@ -348,6 +353,7 @@ export function recordCompletedMaintenance(
 
     return {
       ...equipment,
+      currentHours: nextCurrentHours,
       lastMaintenanceGamme: input.gammeLabel,
       lastMaintenanceCounterHours: equipment.hasHourCounter ? counter : undefined,
       lastMaintenanceDate: input.maintenanceDate,
@@ -360,6 +366,7 @@ export function recordCompletedMaintenance(
 
   return {
     ...equipment,
+    currentHours: nextCurrentHours,
     lastMaintenanceGamme: input.gammeLabel,
     lastMaintenanceCounterHours: equipment.hasHourCounter ? counter : undefined,
     lastMaintenanceDate: input.maintenanceDate,

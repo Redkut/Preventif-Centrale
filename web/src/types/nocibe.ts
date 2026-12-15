@@ -118,6 +118,7 @@ export interface HourReading {
 }
 
 export interface MaintenanceSnapshot {
+  currentHours?: number;
   lastMajorHours: number;
   lastMaintenanceGamme?: string;
   lastMaintenanceCounterHours?: number;

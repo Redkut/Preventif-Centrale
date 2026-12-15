@@ -44,9 +44,12 @@ describe('saisie « Déjà effectué »', () => {
     const second = saveOverride(first, { ...done('MINOR', 80050), id: 'gtg_3_2027_4', month: 4 });
     expect(gtg(removeOverride(second, 'gtg_3_2027_3'))).toEqual(gtg(second));
   });
-  it('refuse un compteur supérieur au compteur actuel', () => {
+  it('accepte un compteur supérieur au compteur actuel et met à jour le compteur actuel', () => {
     const start = base();
-    expect(saveOverride(start, done('MAJOR', 99999))).toBe(start);
+    const after = saveOverride(start, done('MAJOR', 99999));
+    expect(gtg(after).currentHours).toBe(99999);
+    expect(gtg(after).lastMajorHours).toBe(99999);
+    expect(gtg(removeOverride(after, 'gtg_3_2027_3')).currentHours).toBe(gtg(start).currentHours);
   });
   it('refuse à l’import un historique d’annulation invalide', () => {
     const d = base();

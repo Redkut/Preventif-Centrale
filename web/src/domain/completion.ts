@@ -8,6 +8,7 @@ import { monthNameShort, recordCompletedMaintenance } from './scheduleEngine';
 
 function snapshot(eq: Equipment): MaintenanceSnapshot {
   return {
+    currentHours: eq.currentHours,
     lastMajorHours: eq.lastMajorHours,
     lastMaintenanceGamme: eq.lastMaintenanceGamme,
     lastMaintenanceCounterHours: eq.lastMaintenanceCounterHours,
@@ -40,6 +41,10 @@ function undoCompletion(eq: Equipment, ov: MaintenanceOverride): Equipment {
   return {
     ...eq,
     ...before,
+    currentHours:
+      before.currentHours !== undefined && eq.currentHours === after.currentHours
+        ? before.currentHours
+        : eq.currentHours,
     observationText:
       eq.observationText === after.observationText ? before.observationText : eq.observationText,
   };
@@ -88,7 +93,6 @@ export function saveOverride(data: NocibeStoreData, input: MaintenanceOverride):
   const tierType = ov.tierType;
   const counter = eq.hasHourCounter ? ov.completionCounterHours ?? eq.currentHours : eq.lastMajorHours;
   if (!tierType || !Number.isFinite(counter) || counter < 0) return data;
-  if (eq.hasHourCounter && counter > eq.currentHours) return data;
   if (eq.hasHourCounter && tierType === 'MAJOR' && counter < eq.lastMajorHours) return data;
 
   const period = `${monthNameShort(ov.month)} ${ov.year}`;

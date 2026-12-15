@@ -86,6 +86,7 @@ function isValidUndo(value: unknown): boolean {
   return [value.before, value.after].every(
     (s) =>
       isRecord(s) &&
+      (s.currentHours === undefined || isNonNegativeFiniteNumber(s.currentHours)) &&
       isNonNegativeFiniteNumber(s.lastMajorHours) &&
       typeof s.revisionEndMonth === 'string' &&
       typeof s.observationText === 'string'

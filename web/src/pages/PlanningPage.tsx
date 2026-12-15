@@ -394,7 +394,6 @@ export const PlanningPage: React.FC<Props> = ({
                             : editedEq.lastMajorHours
                           : 0
                       }
-                      max={editedEq.currentHours}
                       value={counter}
                       onChange={(e) => setCounter(e.target.value)}
                     />

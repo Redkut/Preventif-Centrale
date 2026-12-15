@@ -1285,7 +1285,6 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                       ? validatingEq.lastMajorHours
                       : 0
                   }
-                  max={validatingEq.currentHours}
                   value={valCounter}
                   onChange={(e) => setValCounter(e.target.value)}
                   required
