@@ -19,6 +19,7 @@ import {
   saveStoreData,
 } from './data/storage';
 import {
+  formatAuthError,
   loadEquipmentSparePartsChunked,
   loadSparePartsChunked,
   pushEquipmentSparePartsChunked,
@@ -235,8 +236,8 @@ export function App() {
     try {
       await signInWithGoogle();
     } catch (err) {
-      const msg = (err as Error)?.message || 'Connexion Google annulée.';
-      setAuthError(msg);
+      console.error('[auth] erreur connexion Google', err);
+      setAuthError(formatAuthError(err));
     } finally {
       setAuthBusy(false);
     }
@@ -587,7 +588,20 @@ export function App() {
             </button>
           )}
           {authError && (
-            <div style={{ fontSize: 11, color: '#ef4444', marginBottom: 6 }}>
+            <div
+              role="alert"
+              style={{
+                fontSize: 11,
+                lineHeight: 1.4,
+                color: '#fca5a5',
+                background: 'rgba(239, 68, 68, 0.14)',
+                border: '1px solid rgba(239, 68, 68, 0.45)',
+                borderRadius: 8,
+                padding: '6px 8px',
+                marginBottom: 6,
+                overflowWrap: 'anywhere',
+              }}
+            >
               {authError}
             </div>
           )}

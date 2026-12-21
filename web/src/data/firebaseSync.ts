@@ -66,6 +66,38 @@ export const db: Firestore = getFirestore(
 );
 export const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export function formatAuthError(error: unknown): string {
+  const errObj = error as { code?: string; message?: string } | null;
+  const code = errObj?.code ?? '';
+  const hostname =
+    typeof window !== 'undefined' && window.location?.hostname
+      ? window.location.hostname
+      : 'ce domaine';
+
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      return `Domaine non autorisé (${hostname}). Ajoutez-le dans Firebase Console → Authentication → Paramètres → Domaines autorisés.`;
+    case 'auth/popup-blocked':
+      return 'Fenêtre de connexion bloquée par le navigateur. Autorisez les pop-ups pour ce site puis réessayez.';
+    case 'auth/popup-closed-by-user':
+      return 'Fenêtre de connexion fermée avant la fin. Réessayez.';
+    case 'auth/cancelled-popup-request':
+      return 'Demande de connexion interrompue. Cliquez une seule fois et terminez la fenêtre ouverte.';
+    case 'auth/operation-not-supported-in-this-environment':
+    case 'auth/web-storage-unsupported':
+      return 'Stockage ou cookies bloqués par ce navigateur (navigation privée ou navigateur intégré). Ouvrez le site dans Chrome/Firefox/Edge normal.';
+    case 'auth/network-request-failed':
+      return 'Erreur réseau lors de la connexion Google. Vérifiez votre connexion ou bloqueur de pub.';
+    case 'auth/operation-not-allowed':
+      return 'La connexion Google n’est pas activée dans Firebase Console.';
+    case 'auth/internal-error':
+      return 'Erreur interne Firebase Auth. Vérifiez les cookies tiers, le domaine autorisé ou rechargez la page.';
+    default:
+      return errObj?.message || 'Connexion Google annulée.';
+  }
+}
 
 export function handleFirestoreError(
   error: unknown,
