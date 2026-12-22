@@ -182,22 +182,21 @@ export function formatOccurrenceLabel(occurrenceNumber: number): string {
   return n === 1 ? '1re Maint.' : `${n}e Maint.`;
 }
 
-function formatOrdinalPrefix(occurrenceNumber: number, gammeLabel: string): string {
-  const n = Math.max(1, Math.floor(occurrenceNumber));
-  if (n === 1) {
-    return /^(révision|maintenance)/i.test(gammeLabel.trim()) ? '1re' : '1er';
-  }
-  return `${n}e`;
-}
-
 export function formatTooltipText(
-  occurrenceNumber: number,
+  _occurrenceNumber: number,
   gammeLabel: string,
   targetCounterHours: number,
   extraNote?: string
 ): string {
-  const base = `${formatOrdinalPrefix(occurrenceNumber, gammeLabel)} ${gammeLabel} — Compteur cible : ${formatHours(targetCounterHours)}`;
+  const base = `${gammeLabel} — Compteur cible : ${formatHours(targetCounterHours)}`;
   return extraNote ? `${base} (${extraNote})` : base;
+}
+
+export function getDateBadgeClass(urgency: MilestoneUrgency, dateLabel: string): string {
+  if (!dateLabel || dateLabel === '—') return 'pill neutral';
+  if (urgency === 'OVERDUE') return 'pill red';
+  if (urgency === 'IMMINENT' || urgency === 'REVISION') return 'pill amber';
+  return 'pill green';
 }
 
 export function parseReadingYearMonth(readingDate: string): [number, number] {

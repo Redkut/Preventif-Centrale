@@ -13,6 +13,7 @@ import {
   computeMilestones,
   computeOverhaulMilestone,
   formatHours,
+  getDateBadgeClass,
   getNextMaintenanceLevel,
   getUrgencyPriorityRank,
   MilestoneUrgency,
@@ -478,7 +479,9 @@ export const DashboardPage: React.FC<Props> = ({
                         <>
                           <div>
                             <strong>{m.gammeLabel}</strong>{' '}
-                            <span className="pill blue">{m.occurrenceLabel}</span>
+                            <span className={getDateBadgeClass(m.urgency, m.estimatedMonthLabel)}>
+                              {m.estimatedMonthLabel}
+                            </span>
                           </div>
                           <div style={{ marginTop: 6 }}>
                             {(() => {

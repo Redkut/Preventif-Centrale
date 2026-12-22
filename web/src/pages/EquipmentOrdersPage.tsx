@@ -12,6 +12,7 @@ import {
   computeEquipmentMilestone,
   computeOverhaulMilestone,
   formatHours,
+  getDateBadgeClass,
   getEffectiveMaintenanceTiers,
   getNextMaintenanceLevel,
   monthNameShort,
@@ -390,18 +391,11 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                                 <strong style={{ fontSize: 12 }}>
                                   {milestone.gammeLabel}
                                 </strong>
-                                <span className="pill blue">
-                                  {milestone.occurrenceLabel}
-                                </span>
                                 <span
-                                  className={`pill ${
-                                    milestone.urgency === 'OVERDUE'
-                                      ? 'red'
-                                      : milestone.urgency === 'IMMINENT' ||
-                                        milestone.urgency === 'REVISION'
-                                      ? 'amber'
-                                      : 'green'
-                                  }`}
+                                  className={getDateBadgeClass(
+                                    milestone.urgency,
+                                    milestone.estimatedMonthLabel
+                                  )}
                                 >
                                   {milestone.estimatedMonthLabel}
                                 </span>

@@ -8,6 +8,7 @@ import {
   computeFamilyAvailability,
   computeMilestones,
   computeOverhaulMilestone,
+  getDateBadgeClass,
   getDefaultMaintenanceTiers,
   getEffectiveMaintenanceTiers,
   getUrgencyPriorityRank,
@@ -511,7 +512,8 @@ describe('scheduleEngine', () => {
       );
       const gtg1Mars = rowsWithOv.find((r) => r.rowKey === 'gtg_1')!.cells['2027_3'];
       expect(gtg1Mars.isOverride).toBe(true);
-      expect(gtg1Mars.tooltipText).toContain('2e Entretien 3 000 h (Mineur)');
+      expect(gtg1Mars.tooltipText).toContain('Entretien 3 000 h (Mineur)');
+      expect(gtg1Mars.tooltipText).not.toContain('2e Entretien 3 000 h (Mineur)');
       expect(gtg1Mars.tooltipText).toContain('Compteur cible :');
     });
   });
@@ -799,6 +801,14 @@ describe('scheduleEngine', () => {
       expect(getUrgencyPriorityRank('OUT_OF_SERVICE')).toBeLessThan(
         getUrgencyPriorityRank('OK')
       );
+    });
+
+    it('getDateBadgeClass associe la classe de couleur à l urgence et à la présence de date', () => {
+      expect(getDateBadgeClass('OVERDUE', 'Immédiat')).toBe('pill red');
+      expect(getDateBadgeClass('IMMINENT', 'Mars 2027')).toBe('pill amber');
+      expect(getDateBadgeClass('REVISION', 'Mars 2027')).toBe('pill amber');
+      expect(getDateBadgeClass('OK', 'Mars 2027')).toBe('pill green');
+      expect(getDateBadgeClass('OK', '—')).toBe('pill neutral');
     });
   });
 });

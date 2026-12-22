@@ -185,7 +185,7 @@ export function buildPlanningMatrix(
               ? `+ ${others.length} autre${others.length > 1 ? 's' : ''} palier${others.length > 1 ? 's' : ''} : ${others
                   .map(
                     (o) =>
-                      `${formatOccurrenceLabel(o.occurrenceNumber)} ${o.gammeLabel} (${formatHours(o.targetCounterHours)})`
+                      `${o.gammeLabel} (${formatHours(o.targetCounterHours)})`
                   )
                   .join(', ')}`
               : undefined;
