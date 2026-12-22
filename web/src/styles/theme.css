@@ -670,13 +670,82 @@ th.gantt-sticky-col {
   gap: 10px;
 }
 
-.nav-label-mobile {
+.nav-label-mobile,
+.mobile-topbar,
+.mobile-auth-error {
   display: none;
 }
 
 @media (max-width: 768px) {
   .app-shell {
     flex-direction: column;
+  }
+  .mobile-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 95;
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--primary-dark);
+    color: #e2e8f0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 2px 10px rgba(8, 30, 56, 0.25);
+  }
+  .mobile-topbar-brand {
+    min-width: 0;
+    flex: 1;
+  }
+  .mobile-topbar-title {
+    font-size: 13.5px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mobile-topbar-status {
+    font-size: 11px;
+    color: #93c5fd;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+  }
+  .mobile-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .mobile-auth-btn {
+    padding: 6px 10px;
+    white-space: nowrap;
+  }
+  .mobile-icon-btn {
+    background: rgba(255, 255, 255, 0.12);
+    color: #f1f5f9;
+    padding: 6px 8px;
+    white-space: nowrap;
+  }
+  .mobile-icon-btn:disabled,
+  .mobile-auth-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+  .mobile-auth-error {
+    display: block;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--red);
+    background: var(--red-soft);
+    border-bottom: 1px solid rgba(239, 68, 68, 0.45);
+    padding: 8px 12px;
+    overflow-wrap: anywhere;
   }
   .sidebar {
     position: fixed;

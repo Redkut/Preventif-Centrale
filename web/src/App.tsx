@@ -380,7 +380,7 @@ export function App() {
   const syncAllSparePartsToCloud = async () => {
     if (!uid) {
       setSpareSyncError(
-        'Connectez-vous avec Google dans la barre latérale pour synchroniser avec Firestore.'
+        'Connectez-vous avec Google pour synchroniser avec Firestore.'
       );
       return;
     }
@@ -465,8 +465,84 @@ export function App() {
     }
   }, [sparePartsUpdateDue, sparePartsMeta.browserNotificationsEnabled]);
 
+  const syncStatusTitle =
+    syncStatus === 'synced'
+      ? 'Données synchronisées avec Firestore (offre gratuite).'
+      : syncStatus === 'connecting'
+      ? 'Connexion en cours au serveur Firestore.'
+      : syncStatus === 'pending'
+      ? 'Modifications enregistrées en local, en attente de confirmation Firestore.'
+      : syncStatus === 'error'
+      ? 'Serveur cloud inaccessible : vos modifications restent sauvegardées localement sur cet appareil.'
+      : 'Mode local : connectez-vous avec Google pour activer la synchronisation Firestore gratuite.';
+
+  const syncStatusLabel =
+    syncStatus === 'synced'
+      ? '☁️ Synchronisé (Firestore)'
+      : syncStatus === 'connecting'
+      ? '⏳ Connexion Firestore...'
+      : syncStatus === 'pending'
+      ? '↥ Envoi en cours...'
+      : syncStatus === 'error'
+      ? '💾 Hors ligne (local)'
+      : '💾 Mode local';
+
   return (
     <div className="app-shell">
+      <header className="mobile-topbar">
+        <div className="mobile-topbar-brand">
+          <div className="mobile-topbar-title">NOCIBE PLANNING</div>
+          <div
+            className="mobile-topbar-status"
+            title={authUser?.email ? `${authUser.email} — ${syncStatusTitle}` : syncStatusTitle}
+          >
+            {syncStatusLabel}
+            {authUser?.email ? ` · ${authUser.email}` : ''}
+          </div>
+        </div>
+        <div className="mobile-topbar-actions">
+          {authUser ? (
+            <button
+              type="button"
+              className="btn btn-sm mobile-icon-btn"
+              onClick={() => void handleSignOut()}
+              disabled={authBusy}
+              title={`Déconnexion (${authUser.email ?? 'Google'})`}
+              aria-label="Déconnexion Google"
+            >
+              <LogOut size={15} />
+              <span>Quitter</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm mobile-auth-btn"
+              onClick={() => void handleGoogleSignIn()}
+              disabled={authBusy || !authReady}
+              title="Se connecter avec Google pour synchroniser Firestore"
+              aria-label="Connexion Firestore avec Google"
+            >
+              <LogIn size={14} />
+              <span>{authBusy ? 'Connexion...' : 'Sync Google'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm mobile-icon-btn"
+            onClick={() => setDark((d) => !d)}
+            title={dark ? 'Mode clair' : 'Mode sombre'}
+            aria-label={dark ? 'Activer le mode clair' : 'Activer le mode sombre'}
+          >
+            {dark ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+        </div>
+      </header>
+      {authError && (
+        <div className="mobile-auth-error" role="alert">
+          {authError}
+        </div>
+      )}
+
       <aside className="sidebar">
         <div className="brand">
           <h1>NOCIBE PLANNING</h1>
@@ -617,27 +693,9 @@ export function App() {
           <div>Relevé : {data.profile.lastReadingDate}</div>
           <div
             style={{ marginTop: 4, fontSize: 11, opacity: 0.9, cursor: 'help' }}
-            title={
-              syncStatus === 'synced'
-                ? 'Données synchronisées avec Firestore (offre gratuite).'
-                : syncStatus === 'connecting'
-                ? 'Connexion en cours au serveur Firestore.'
-                : syncStatus === 'pending'
-                ? 'Modifications enregistrées en local, en attente de confirmation Firestore.'
-                : syncStatus === 'error'
-                ? 'Serveur cloud inaccessible : vos modifications restent sauvegardées localement sur cet appareil.'
-                : 'Mode local : connectez-vous avec Google pour activer la synchronisation Firestore gratuite.'
-            }
+            title={syncStatusTitle}
           >
-            {syncStatus === 'synced'
-              ? '☁️ Synchronisé (Firestore)'
-              : syncStatus === 'connecting'
-              ? '⏳ Connexion Firestore...'
-              : syncStatus === 'pending'
-              ? '↥ Envoi en cours...'
-              : syncStatus === 'error'
-              ? '💾 Hors ligne (local)'
-              : '💾 Mode local'}
+            {syncStatusLabel}
           </div>
         </div>
       </aside>
