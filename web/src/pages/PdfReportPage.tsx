@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, FileText, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { DatePickerInput } from '../components/DatePickerInput';
 import {
   exportStoreJson,
   importStoreJson,
@@ -244,13 +245,13 @@ export const PdfReportPage: React.FC<Props> = ({
         </div>
         <div className="field">
           <label htmlFor="pdf-report-date">Date du rapport</label>
-          <input
+          <DatePickerInput
             id="pdf-report-date"
-            type="text"
             value={options.reportDate}
-            onChange={(e) =>
-              setOptions({ ...options, reportDate: e.target.value })
+            onChange={(nextValue) =>
+              setOptions({ ...options, reportDate: nextValue })
             }
+            placeholder="jj/mm/aaaa"
           />
         </div>
         <div className="grid-2-gap-10">

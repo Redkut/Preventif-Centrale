@@ -1,5 +1,6 @@
 import React, { useId, useMemo, useState } from 'react';
 import { CheckCircle2, Plus, Trash2 } from 'lucide-react';
+import { DatePickerInput } from '../components/DatePickerInput';
 import { MaintenanceProgressBar } from '../components/MaintenanceProgressBar';
 import { TierConfigurator } from '../components/TierConfigurator';
 import { TurboUnitsPanel } from '../components/TurboUnitsPanel';
@@ -747,14 +748,13 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                 </div>
                 <div className="field">
                   <label htmlFor={`${idPrefix}-eq-last-date`}>Date dernière maintenance</label>
-                  <input
+                  <DatePickerInput
                     id={`${idPrefix}-eq-last-date`}
-                    type="text"
                     value={editingEquipment.lastMaintenanceDate ?? ''}
-                    onChange={(e) =>
+                    onChange={(nextValue) =>
                       setEditingEquipment({
                         ...editingEquipment,
-                        lastMaintenanceDate: e.target.value,
+                        lastMaintenanceDate: nextValue,
                       })
                     }
                     placeholder="Ex: 15/05/2022 ou Mi-nov. 2026"
@@ -1137,16 +1137,16 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
             </div>
             <div className="field">
               <label htmlFor={`${idPrefix}-def-date`}>Date observée</label>
-              <input
+              <DatePickerInput
                 id={`${idPrefix}-def-date`}
-                type="text"
                 value={editingDefect.observedDate}
-                onChange={(e) =>
+                onChange={(nextValue) =>
                   setEditingDefect({
                     ...editingDefect,
-                    observedDate: e.target.value,
+                    observedDate: nextValue,
                   })
                 }
+                placeholder="jj/mm/aaaa"
               />
             </div>
             <div className="field">

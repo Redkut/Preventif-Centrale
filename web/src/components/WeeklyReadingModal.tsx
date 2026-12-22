@@ -1,5 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Search } from 'lucide-react';
+import {
+  DatePickerInput,
+  formatDateFrench,
+  parseFrenchOrIsoDate,
+} from './DatePickerInput';
 import { formatHours } from '../domain/scheduleEngine';
 import { Equipment, EQUIPMENT_CATEGORY_LABELS } from '../types/nocibe';
 
@@ -15,22 +20,11 @@ export interface WeeklyReadingModalProps {
   ) => void;
 }
 
-function frenchDateToIso(value: string): string {
+function normalizeReadingDate(value: string, fallback: string): string {
+  const parsed = parseFrenchOrIsoDate(value);
+  if (parsed) return formatDateFrench(parsed);
   const trimmed = value.trim();
-  const fr = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed);
-  if (fr) return `${fr[3]}-${fr[2]}-${fr[1]}`;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-  const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function isoDateToFrench(iso: string, fallback: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
-  if (!m) return fallback;
-  return `${m[3]}/${m[2]}/${m[1]}`;
+  return trimmed || fallback;
 }
 
 export const WeeklyReadingModal: React.FC<WeeklyReadingModalProps> = ({
@@ -40,8 +34,8 @@ export const WeeklyReadingModal: React.FC<WeeklyReadingModalProps> = ({
   onClose,
   onSubmit,
 }) => {
-  const [readingDateIso, setReadingDateIso] = useState(() =>
-    frenchDateToIso(defaultReadingDate)
+  const [readingDate, setReadingDate] = useState(() =>
+    normalizeReadingDate(defaultReadingDate, formatDateFrench(new Date()))
   );
   const [note, setNote] = useState('');
   const [search, setSearch] = useState('');
@@ -67,7 +61,9 @@ export const WeeklyReadingModal: React.FC<WeeklyReadingModalProps> = ({
       draft[eq.id] = String(eq.currentHours);
     });
     setHoursDraft(draft);
-    setReadingDateIso(frenchDateToIso(defaultReadingDate));
+    setReadingDate(
+      normalizeReadingDate(defaultReadingDate, formatDateFrench(new Date()))
+    );
     setNote('');
     setSearch('');
     setConfirmDecreasePending(false);
@@ -177,7 +173,7 @@ export const WeeklyReadingModal: React.FC<WeeklyReadingModalProps> = ({
     });
 
     onSubmit(
-      isoDateToFrench(readingDateIso, defaultReadingDate),
+      normalizeReadingDate(readingDate, defaultReadingDate),
       note.trim(),
       updatedEquipments
     );
@@ -225,12 +221,13 @@ export const WeeklyReadingModal: React.FC<WeeklyReadingModalProps> = ({
         <div className="modal-grid-2">
           <div className="field">
             <label htmlFor="weekly-reading-date">Date du relevé</label>
-            <input
+            <DatePickerInput
               id="weekly-reading-date"
-              type="date"
-              value={readingDateIso}
-              onChange={(e) => setReadingDateIso(e.target.value)}
+              value={readingDate}
+              onChange={setReadingDate}
+              placeholder="jj/mm/aaaa"
               required
+              allowClear={false}
             />
           </div>
           <div className="field">
