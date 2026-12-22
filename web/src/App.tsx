@@ -44,6 +44,7 @@ import {
   getCurrentMonthKey,
   isMonthlyUpdateDue,
 } from './domain/spareParts';
+import { applyTurboSyncToStore } from './domain/turboManager';
 import { DashboardPage } from './pages/DashboardPage';
 import { EquipmentOrdersPage } from './pages/EquipmentOrdersPage';
 import { HistoryPage } from './pages/HistoryPage';
@@ -703,7 +704,9 @@ export function App() {
             onDeleteOrder={handleDeleteOrder}
             onSaveDefect={handleSaveDefect}
             onDeleteDefect={handleDeleteDefect}
-            onSaveTurboUnits={(turboUnits) => setData((prev) => ({ ...prev, turboUnits }))}
+            onSaveTurboUnits={(turboUnits, syncAction) =>
+              setData((prev) => applyTurboSyncToStore(prev, turboUnits, syncAction).data)
+            }
             onSaveOverride={handleSaveOverride}
           />
         )}

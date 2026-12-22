@@ -1,9 +1,13 @@
-import { Equipment, TurboUnit } from '../types/nocibe';
+import { Equipment, MaintenanceOverride, NocibeStoreData, TurboUnit } from '../types/nocibe';
 import {
+  formatHours,
   getOverhaulAlertThresholdHours,
   getOverhaulLevel,
+  monthNameShort,
+  parseReadingYearMonth,
   ProgressLevel,
 } from './scheduleEngine';
+import { saveOverride } from './completion';
 
 export interface TurboProgressBar {
   label: string;
@@ -265,4 +269,298 @@ export function setUnmountedTurboStatus(
   return turboUnits.map((t) =>
     t.id === turboId && t.status !== 'MONTE' ? { ...t, status } : t
   );
+}
+
+export interface UpdateTurboUnitInput {
+  serialNumber: string;
+  overhaulHours?: number;
+  cartridgeHours?: number;
+  status?: UnmountedTurboStatus;
+}
+
+export type UpdateTurboUnitResult =
+  | { ok: true; units: TurboUnit[]; hoursChanged: boolean; updated: TurboUnit }
+  | { ok: false; error: string };
+
+/**
+ * Modifie/renomme un turbo existant.
+ * Pour un turbo monté sur un GTG, les heures saisies correspondent aux heures effectives
+ * (l'index de montage est recalé sur le compteur actuel du GTG pour conserver la valeur exacte).
+ */
+export function updateTurboUnit(
+  turboUnits: TurboUnit[],
+  equipments: Equipment[],
+  turboId: string,
+  input: UpdateTurboUnitInput
+): UpdateTurboUnitResult {
+  const target = turboUnits.find((t) => t.id === turboId);
+  if (!target) {
+    return { ok: false, error: 'Turbo introuvable.' };
+  }
+
+  const serial = input.serialNumber.trim().toUpperCase();
+  if (!serial) {
+    return { ok: false, error: 'Le numéro de série est obligatoire.' };
+  }
+
+  const duplicate = turboUnits.some(
+    (t) => t.id !== turboId && t.serialNumber.trim().toUpperCase() === serial
+  );
+  if (duplicate) {
+    return { ok: false, error: `Le numéro de série « ${serial} » existe déjà.` };
+  }
+
+  const currentEff = computeEffectiveTurboHours(target, equipments);
+  const nextOverhaul =
+    input.overhaulHours !== undefined && Number.isFinite(input.overhaulHours)
+      ? Math.max(0, Math.round(input.overhaulHours * 100) / 100)
+      : currentEff.overhaulHours;
+  const nextCartridge =
+    input.cartridgeHours !== undefined && Number.isFinite(input.cartridgeHours)
+      ? Math.max(0, Math.round(input.cartridgeHours * 100) / 100)
+      : currentEff.cartridgeHours;
+
+  const hoursChanged =
+    Math.abs(nextOverhaul - currentEff.overhaulHours) > 0.001 ||
+    Math.abs(nextCartridge - currentEff.cartridgeHours) > 0.001;
+
+  const gtg =
+    target.status === 'MONTE' && target.mountedOnGtgId
+      ? equipments.find((e) => e.id === target.mountedOnGtgId)
+      : undefined;
+
+  const updated: TurboUnit = {
+    ...target,
+    serialNumber: serial,
+    mountedAtGtgHours:
+      target.status === 'MONTE' && gtg && hoursChanged
+        ? gtg.currentHours
+        : target.mountedAtGtgHours,
+    hoursSinceOverhaul: hoursChanged ? nextOverhaul : target.hoursSinceOverhaul,
+    cartridgeHours: hoursChanged ? nextCartridge : target.cartridgeHours,
+    status:
+      target.status === 'MONTE'
+        ? 'MONTE'
+        : input.status ?? target.status,
+  };
+
+  return {
+    ok: true,
+    hoursChanged,
+    updated,
+    units: turboUnits.map((t) => (t.id === turboId ? updated : t)),
+  };
+}
+
+/** Supprime une ligne de turbo (sans effacer l'historique des équipements GTG/TURBO). */
+export function deleteTurboUnit(turboUnits: TurboUnit[], turboId: string): TurboUnit[] {
+  return turboUnits.filter((t) => t.id !== turboId);
+}
+
+/** Retrouve la fiche équipement TURBO GTG associée à un identifiant GTG (ex. gtg_2 -> turbo_gtg_2). */
+export function findTurboEquipmentForGtg(
+  equipments: Equipment[],
+  gtgId: string
+): Equipment | undefined {
+  const numMatch = gtgId.match(/(\d+)$/);
+  const gtgNum = numMatch ? numMatch[1] : null;
+  return equipments.find((eq) => {
+    if (eq.category !== 'TURBO') return false;
+    if (eq.id === `turbo_${gtgId}`) return true;
+    if (gtgNum) {
+      const codeMatch = eq.code.match(/GTG\s*(\d+)/i);
+      if (codeMatch && codeMatch[1] === gtgNum) return true;
+    }
+    return false;
+  });
+}
+
+export type TurboSyncAction =
+  | { type: 'SWAP'; gtgId: string; serialNumber: string }
+  | {
+      type: 'MAINTENANCE';
+      turboId: string;
+      resetOverhaul: boolean;
+      resetCartridge: boolean;
+    }
+  | { type: 'EDIT'; turboId: string; hoursChanged: boolean }
+  | { type: 'DELETE' };
+
+function buildDoneTurboOverride(
+  turboEq: Equipment,
+  readingDate: string,
+  tierType: 'MINOR' | 'MAJOR',
+  gammeLabel: string,
+  counterHours: number,
+  note: string
+): MaintenanceOverride {
+  const [year, month] = parseReadingYearMonth(readingDate);
+  return {
+    id: `${turboEq.id}_${year}_${String(month).padStart(2, '0')}`,
+    equipmentKey: turboEq.id,
+    year,
+    month,
+    label: gammeLabel,
+    gammeLabel,
+    cellType: 'DONE',
+    tierType,
+    completionCounterHours: counterHours,
+    note,
+  };
+}
+
+/**
+ * Applique de façon atomique la mise à jour de `turboUnits` et synchronise
+ * l'équipement `TURBO GTG x` correspondant (Tableau de bord + Planning Gantt).
+ */
+export function applyTurboSyncToStore(
+  data: NocibeStoreData,
+  nextUnits: TurboUnit[],
+  action?: TurboSyncAction
+): { data: NocibeStoreData; syncedEquipmentCode: string | null } {
+  let nextData: NocibeStoreData = { ...data, turboUnits: nextUnits };
+  if (!action || action.type === 'DELETE') {
+    return { data: nextData, syncedEquipmentCode: null };
+  }
+
+  const readingDate = data.profile.lastReadingDate;
+  const [year, month] = parseReadingYearMonth(readingDate);
+  const periodLabel = `${monthNameShort(month)} ${year}`;
+
+  if (action.type === 'SWAP') {
+    const gtg = data.equipments.find((e) => e.id === action.gtgId);
+    const turboEq = findTurboEquipmentForGtg(data.equipments, action.gtgId);
+    const mounted = nextUnits.find(
+      (u) =>
+        u.status === 'MONTE' &&
+        u.mountedOnGtgId === action.gtgId &&
+        u.serialNumber.trim().toUpperCase() === action.serialNumber.trim().toUpperCase()
+    );
+    if (!gtg || !turboEq || !mounted) {
+      return { data: nextData, syncedEquipmentCode: null };
+    }
+
+    const eff = computeEffectiveTurboHours(mounted, data.equipments);
+    const alignedEq: Equipment = { ...turboEq, currentHours: gtg.currentHours };
+    nextData = {
+      ...nextData,
+      equipments: nextData.equipments.map((e) => (e.id === turboEq.id ? alignedEq : e)),
+    };
+
+    if (eff.cartridgeHours === 0 && eff.overhaulHours === 0) {
+      const counter = Math.max(gtg.currentHours, alignedEq.lastMajorHours);
+      const ov = buildDoneTurboOverride(
+        alignedEq,
+        readingDate,
+        'MAJOR',
+        'Remplacement cartouche 48 000 h',
+        counter,
+        `Turbo / cartouche ${mounted.serialNumber} monté(e) sur ${gtg.code} à ${formatHours(gtg.currentHours)} (${readingDate})`
+      );
+      nextData = saveOverride(nextData, ov);
+    } else {
+      const virtualMajorBase = Math.max(
+        0,
+        Math.round((gtg.currentHours - eff.cartridgeHours) * 100) / 100
+      );
+      const virtualLastCounter = Math.max(
+        0,
+        Math.round((gtg.currentHours - eff.overhaulHours) * 100) / 100
+      );
+      const syncedEq: Equipment = {
+        ...alignedEq,
+        lastMajorHours: virtualMajorBase,
+        lastMaintenanceCounterHours: virtualLastCounter,
+        lastMaintenanceDate: readingDate,
+        lastMaintenanceGamme: `Montage turbo ${mounted.serialNumber}`,
+        revisionEndMonth: '',
+        observationText: `Turbo ${mounted.serialNumber} monté sur ${gtg.code} (${periodLabel}) — Cartouche : ${formatHours(eff.cartridgeHours)}, Révision : ${formatHours(eff.overhaulHours)}`,
+      };
+      nextData = {
+        ...nextData,
+        equipments: nextData.equipments.map((e) => (e.id === turboEq.id ? syncedEq : e)),
+      };
+    }
+
+    return { data: nextData, syncedEquipmentCode: turboEq.code };
+  }
+
+  if (action.type === 'MAINTENANCE') {
+    const turbo = nextUnits.find((u) => u.id === action.turboId);
+    if (!turbo || turbo.status !== 'MONTE' || !turbo.mountedOnGtgId) {
+      return { data: nextData, syncedEquipmentCode: null };
+    }
+    const gtg = data.equipments.find((e) => e.id === turbo.mountedOnGtgId);
+    const turboEq = findTurboEquipmentForGtg(data.equipments, turbo.mountedOnGtgId);
+    if (!gtg || !turboEq) {
+      return { data: nextData, syncedEquipmentCode: null };
+    }
+
+    const alignedEq: Equipment = { ...turboEq, currentHours: gtg.currentHours };
+    nextData = {
+      ...nextData,
+      equipments: nextData.equipments.map((e) => (e.id === turboEq.id ? alignedEq : e)),
+    };
+
+    if (action.resetCartridge) {
+      const counter = Math.max(gtg.currentHours, alignedEq.lastMajorHours);
+      const ov = buildDoneTurboOverride(
+        alignedEq,
+        readingDate,
+        'MAJOR',
+        'Remplacement cartouche 48 000 h',
+        counter,
+        `Cartouche turbo ${turbo.serialNumber} remplacée sur ${gtg.code} à ${formatHours(gtg.currentHours)} (${readingDate})`
+      );
+      nextData = saveOverride(nextData, ov);
+    } else if (action.resetOverhaul) {
+      const ov = buildDoneTurboOverride(
+        alignedEq,
+        readingDate,
+        'MINOR',
+        'Entretien 12 000 h',
+        gtg.currentHours,
+        `Révision 12 000 h turbo ${turbo.serialNumber} effectuée sur ${gtg.code} à ${formatHours(gtg.currentHours)} (${readingDate})`
+      );
+      nextData = saveOverride(nextData, ov);
+    }
+
+    return { data: nextData, syncedEquipmentCode: turboEq.code };
+  }
+
+  if (action.type === 'EDIT' && action.hoursChanged) {
+    const turbo = nextUnits.find((u) => u.id === action.turboId);
+    if (!turbo || turbo.status !== 'MONTE' || !turbo.mountedOnGtgId) {
+      return { data: nextData, syncedEquipmentCode: null };
+    }
+    const gtg = data.equipments.find((e) => e.id === turbo.mountedOnGtgId);
+    const turboEq = findTurboEquipmentForGtg(data.equipments, turbo.mountedOnGtgId);
+    if (!gtg || !turboEq) {
+      return { data: nextData, syncedEquipmentCode: null };
+    }
+
+    const eff = computeEffectiveTurboHours(turbo, data.equipments);
+    const virtualMajorBase = Math.max(
+      0,
+      Math.round((gtg.currentHours - eff.cartridgeHours) * 100) / 100
+    );
+    const virtualLastCounter = Math.max(
+      0,
+      Math.round((gtg.currentHours - eff.overhaulHours) * 100) / 100
+    );
+    const syncedEq: Equipment = {
+      ...turboEq,
+      currentHours: gtg.currentHours,
+      lastMajorHours: virtualMajorBase,
+      lastMaintenanceCounterHours: virtualLastCounter,
+      observationText: `Turbo ${turbo.serialNumber} ajusté sur ${gtg.code} (${readingDate}) — Cartouche : ${formatHours(eff.cartridgeHours)}, Révision : ${formatHours(eff.overhaulHours)}`,
+    };
+    nextData = {
+      ...nextData,
+      equipments: nextData.equipments.map((e) => (e.id === turboEq.id ? syncedEq : e)),
+    };
+    return { data: nextData, syncedEquipmentCode: turboEq.code };
+  }
+
+  return { data: nextData, syncedEquipmentCode: null };
 }

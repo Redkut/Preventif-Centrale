@@ -3,6 +3,7 @@ import { CheckCircle2, Plus, Trash2 } from 'lucide-react';
 import { MaintenanceProgressBar } from '../components/MaintenanceProgressBar';
 import { TierConfigurator } from '../components/TierConfigurator';
 import { TurboUnitsPanel } from '../components/TurboUnitsPanel';
+import { TurboSyncAction } from '../domain/turboManager';
 import {
   getLinkedDefectsForEquipment,
   getLinkedOrdersForEquipment,
@@ -43,7 +44,7 @@ interface Props {
   onDeleteOrder: (id: string) => void;
   onSaveDefect: (def: DefectRecord) => void;
   onDeleteDefect: (id: string) => void;
-  onSaveTurboUnits?: (units: TurboUnit[]) => void;
+  onSaveTurboUnits?: (units: TurboUnit[], syncAction?: TurboSyncAction) => void;
   onSaveOverride?: (ov: MaintenanceOverride) => void;
 }
 
@@ -237,7 +238,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
         <TurboUnitsPanel
           equipments={data.equipments}
           turboUnits={data.turboUnits}
-          onSaveTurboUnits={(units) => onSaveTurboUnits?.(units)}
+          onSaveTurboUnits={(units, syncAction) => onSaveTurboUnits?.(units, syncAction)}
         />
       )}
 

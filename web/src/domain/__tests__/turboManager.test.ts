@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyTurboSyncToStore,
   completeTurboMaintenance,
   computeEffectiveTurboHours,
+  deleteTurboUnit,
+  findTurboEquipmentForGtg,
   getDefaultTurboUnits,
   swapTurboOnGtg,
+  updateTurboUnit,
 } from '../turboManager';
 import { parseAndValidateImportJson } from '../../data/storage';
 import { createSeedData } from '../../data/seedData';
@@ -135,5 +139,121 @@ describe('turboManager', () => {
     expect(moved.hoursSinceOverhaul).toBe(2100);
     expect(moved.cartridgeHours).toBe(2200);
     expect(swapTurboOnGtg(units, equipments, 'gtg_1', 'jjk1234')).toBe(units);
+  });
+
+  it('renomme et modifie les heures effectives d’un turbo en refusant les doublons', () => {
+    const equipments = [makeGtg('gtg_2', 'GTG 2', 78496)];
+    const units: TurboUnit[] = [
+      {
+        id: 't2',
+        serialNumber: 'TURBO-GTG2',
+        mountedOnGtgId: 'gtg_2',
+        mountedAtGtgHours: 75000,
+        hoursSinceOverhaul: 0,
+        cartridgeHours: 0,
+        status: 'MONTE',
+      },
+      {
+        id: 't3',
+        serialNumber: 'GY7989',
+        mountedOnGtgId: null,
+        mountedAtGtgHours: 0,
+        hoursSinceOverhaul: 1000,
+        cartridgeHours: 5000,
+        status: 'STOCK',
+      },
+    ];
+
+    const dup = updateTurboUnit(units, equipments, 't2', { serialNumber: 'gy7989' });
+    expect(dup.ok).toBe(false);
+
+    const renamed = updateTurboUnit(units, equipments, 't2', {
+      serialNumber: 'ab 1234',
+      overhaulHours: 500,
+      cartridgeHours: 12500,
+    });
+    expect(renamed.ok).toBe(true);
+    if (renamed.ok) {
+      expect(renamed.hoursChanged).toBe(true);
+      expect(renamed.updated.serialNumber).toBe('AB 1234');
+      expect(renamed.updated.mountedAtGtgHours).toBe(78496);
+      const eff = computeEffectiveTurboHours(renamed.updated, equipments);
+      expect(eff.overhaulHours).toBe(500);
+      expect(eff.cartridgeHours).toBe(12500);
+    }
+
+    const afterDelete = deleteTurboUnit(units, 't2');
+    expect(afterDelete.map((u) => u.id)).toEqual(['t3']);
+  });
+
+  it('synchronise permutation, RAZ cartouche, RAZ révision et édition avec TURBO GTG (Dashboard & Gantt)', () => {
+    const seed = createSeedData();
+    expect(findTurboEquipmentForGtg(seed.equipments, 'gtg_2')?.id).toBe('turbo_gtg_2');
+
+    // 1. Montage d'un turbo neuf sur GTG 2 -> MAJ lastMajorHours + override DONE majeur
+    const swappedUnits = swapTurboOnGtg(seed.turboUnits!, seed.equipments, 'gtg_2', 'NEW-GTG2');
+    const swappedStore = applyTurboSyncToStore(seed, swappedUnits, {
+      type: 'SWAP',
+      gtgId: 'gtg_2',
+      serialNumber: 'NEW-GTG2',
+    });
+    const turboGtg2AfterSwap = swappedStore.data.equipments.find((e) => e.id === 'turbo_gtg_2')!;
+    const gtg2 = seed.equipments.find((e) => e.id === 'gtg_2')!;
+    expect(swappedStore.syncedEquipmentCode).toBe('TURBO GTG 2');
+    expect(turboGtg2AfterSwap.lastMajorHours).toBe(gtg2.currentHours);
+    expect(
+      swappedStore.data.overrides.some(
+        (o) => o.equipmentKey === 'turbo_gtg_2' && o.cellType === 'DONE' && o.tierType === 'MAJOR'
+      )
+    ).toBe(true);
+
+    // 2. Édition manuelle des heures d'un turbo monté -> recalage virtuel sur TURBO GTG 2
+    const mountedNew = swappedStore.data.turboUnits!.find((u) => u.serialNumber === 'NEW-GTG2')!;
+    const edited = updateTurboUnit(swappedStore.data.turboUnits!, swappedStore.data.equipments, mountedNew.id, {
+      serialNumber: 'NEW-GTG2',
+      overhaulHours: 2000,
+      cartridgeHours: 14000,
+    });
+    expect(edited.ok).toBe(true);
+    if (edited.ok) {
+      const editedStore = applyTurboSyncToStore(swappedStore.data, edited.units, {
+        type: 'EDIT',
+        turboId: mountedNew.id,
+        hoursChanged: edited.hoursChanged,
+      });
+      const turboEq = editedStore.data.equipments.find((e) => e.id === 'turbo_gtg_2')!;
+      expect(turboEq.lastMajorHours).toBe(gtg2.currentHours - 14000);
+      expect(turboEq.lastMaintenanceCounterHours).toBe(gtg2.currentHours - 2000);
+    }
+
+    // 3. RAZ Révision uniquement sur GY7989 (GTG 3) -> conserve lastMajorHours, MAJ compteur révision
+    const gy = seed.turboUnits!.find((u) => u.serialNumber === 'GY7989')!;
+    const revUnits = completeTurboMaintenance(seed.turboUnits!, seed.equipments, gy.id, {
+      resetOverhaul: true,
+      resetCartridge: false,
+    });
+    const revStore = applyTurboSyncToStore(seed, revUnits, {
+      type: 'MAINTENANCE',
+      turboId: gy.id,
+      resetOverhaul: true,
+      resetCartridge: false,
+    });
+    const gtg3 = seed.equipments.find((e) => e.id === 'gtg_3')!;
+    const turboGtg3 = seed.equipments.find((e) => e.id === 'turbo_gtg_3')!;
+    const turboGtg3After = revStore.data.equipments.find((e) => e.id === 'turbo_gtg_3')!;
+    expect(turboGtg3After.lastMajorHours).toBe(turboGtg3.lastMajorHours);
+    expect(turboGtg3After.lastMaintenanceCounterHours).toBe(gtg3.currentHours);
+    expect(
+      revStore.data.overrides.some(
+        (o) => o.equipmentKey === 'turbo_gtg_3' && o.cellType === 'DONE' && o.tierType === 'MINOR'
+      )
+    ).toBe(true);
+
+    // 4. Suppression d'une ligne -> ne modifie pas la fiche équipement
+    const afterDel = applyTurboSyncToStore(revStore.data, deleteTurboUnit(revStore.data.turboUnits!, gy.id), {
+      type: 'DELETE',
+    });
+    expect(afterDel.syncedEquipmentCode).toBeNull();
+    expect(afterDel.data.equipments).toEqual(revStore.data.equipments);
   });
 });
