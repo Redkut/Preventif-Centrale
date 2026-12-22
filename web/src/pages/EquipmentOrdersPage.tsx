@@ -1,6 +1,10 @@
 import React, { useId, useMemo, useState } from 'react';
 import { CheckCircle2, Plus, Trash2 } from 'lucide-react';
-import { DatePickerInput } from '../components/DatePickerInput';
+import {
+  DatePickerInput,
+  formatDateFrench,
+  parseFrenchOrIsoDate,
+} from '../components/DatePickerInput';
 import { MaintenanceProgressBar } from '../components/MaintenanceProgressBar';
 import { TierConfigurator } from '../components/TierConfigurator';
 import { TurboUnitsPanel } from '../components/TurboUnitsPanel';
@@ -16,9 +20,7 @@ import {
   getDateBadgeClass,
   getEffectiveMaintenanceTiers,
   getNextMaintenanceLevel,
-  monthNameShort,
   normalizeGammeKey,
-  parseReadingYearMonth,
   URGENCY_LABELS,
 } from '../domain/scheduleEngine';
 import {
@@ -71,14 +73,14 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
   const [editingEquipment, setEditingEquipment] = useState<Equipment | null>(null);
   const [pendingDeleteEquipment, setPendingDeleteEquipment] = useState<Equipment | null>(null);
 
-  const [defaultReadingYear, defaultReadingMonth] = useMemo(
-    () => parseReadingYearMonth(data.profile.lastReadingDate),
-    [data.profile.lastReadingDate]
-  );
+  const defaultValidationDate = useMemo(() => {
+    const parsed = parseFrenchOrIsoDate(data.profile.lastReadingDate);
+    return formatDateFrench(parsed ?? new Date());
+  }, [data.profile.lastReadingDate]);
   const [validatingEq, setValidatingEq] = useState<Equipment | null>(null);
   const [valTierId, setValTierId] = useState('');
-  const [valYear, setValYear] = useState(defaultReadingYear);
-  const [valMonth, setValMonth] = useState(defaultReadingMonth);
+  const [valDate, setValDate] = useState(defaultValidationDate);
+  const [valDateError, setValDateError] = useState<string | null>(null);
   const [valCounter, setValCounter] = useState('');
   const [valNote, setValNote] = useState('');
 
@@ -92,8 +94,8 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
     );
     setValidatingEq(eq);
     setValTierId(matchedTier?.id ?? tiers[0]?.id ?? '');
-    setValYear(defaultReadingYear);
-    setValMonth(defaultReadingMonth);
+    setValDate(defaultValidationDate);
+    setValDateError(null);
     setValCounter(String(eq.currentHours));
     setValNote('');
   };
@@ -101,13 +103,20 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
   const handleConfirmValidateMaint = (e: React.FormEvent) => {
     e.preventDefault();
     if (!validatingEq || !onSaveOverride) return;
+    const parsedDate = parseFrenchOrIsoDate(valDate);
+    if (!parsedDate) {
+      setValDateError('Veuillez saisir ou choisir une date valide (jj/mm/aaaa).');
+      return;
+    }
     const tiers = getEffectiveMaintenanceTiers(validatingEq);
     const tier = tiers.find((t) => t.id === valTierId) ?? tiers[0];
     if (!tier) return;
+    const valYear = parsedDate.getFullYear();
+    const valMonth = parsedDate.getMonth() + 1;
+    const formattedDate = formatDateFrench(parsedDate);
     const milestone = computeEquipmentMilestone(validatingEq, data.profile.lastReadingDate);
     const sameTier =
       normalizeGammeKey(tier.gammeLabel) === normalizeGammeKey(milestone.gammeLabel);
-    const period = `${monthNameShort(valMonth)} ${valYear}`;
 
     onSaveOverride({
       id: `${validatingEq.id}_${valYear}_${valMonth}`,
@@ -121,7 +130,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
       occurrenceNumber: sameTier ? milestone.occurrenceNumber : undefined,
       targetCounterHours: sameTier ? milestone.targetCounterHours : undefined,
       cellType: 'DONE',
-      note: valNote.trim() || `Entretien validé depuis Équipements (${period})`,
+      note: valNote.trim() || `Entretien validé depuis Équipements (${formattedDate})`,
     });
     setValidatingEq(null);
   };
@@ -613,9 +622,15 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
       )}
 
       {editingEquipment && (
-        <div className="modal-backdrop">
+        <div
+          className="modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingEquipment(null);
+          }}
+        >
           <form
             className="modal modal-wide"
+            onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => {
               e.preventDefault();
               onSaveEquipment(editingEquipment);
@@ -918,9 +933,15 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
       )}
 
       {editingOrder && (
-        <div className="modal-backdrop">
+        <div
+          className="modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingOrder(null);
+          }}
+        >
           <form
             className="modal"
+            onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => {
               e.preventDefault();
               onSaveOrder(editingOrder);
@@ -1056,9 +1077,15 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
       )}
 
       {editingDefect && (
-        <div className="modal-backdrop">
+        <div
+          className="modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingDefect(null);
+          }}
+        >
           <form
             className="modal"
+            onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => {
               e.preventDefault();
               onSaveDefect(editingDefect);
@@ -1237,53 +1264,57 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                 ))}
               </select>
             </div>
-            <div className="modal-grid-2">
+            <div
+              className={validatingEq.hasHourCounter ? 'modal-grid-2' : undefined}
+              style={validatingEq.hasHourCounter ? { alignItems: 'end' } : undefined}
+            >
               <div className="field">
-                <label htmlFor={`${idPrefix}-val-month`}>Mois</label>
-                <select
-                  id={`${idPrefix}-val-month`}
-                  value={valMonth}
-                  onChange={(e) => setValMonth(Number(e.target.value))}
-                >
-                  {Array.from({ length: 12 }, (_, idx) => idx + 1).map((m) => (
-                    <option key={m} value={m}>
-                      {monthNameShort(m)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor={`${idPrefix}-val-year`}>Année</label>
-                <input
-                  id={`${idPrefix}-val-year`}
-                  type="number"
-                  min={data.profile.planningStartYear}
-                  max={data.profile.planningEndYear}
-                  value={valYear}
-                  onChange={(e) => setValYear(Number(e.target.value) || defaultReadingYear)}
+                <label htmlFor={`${idPrefix}-val-date`}>Date</label>
+                <DatePickerInput
+                  id={`${idPrefix}-val-date`}
+                  value={valDate}
+                  onChange={(nextValue) => {
+                    setValDate(nextValue);
+                    setValDateError(null);
+                  }}
+                  placeholder="jj/mm/aaaa"
                   required
+                  allowClear={false}
                 />
               </div>
+              {validatingEq.hasHourCounter && (
+                <div className="field">
+                  <label htmlFor={`${idPrefix}-val-counter`}>
+                    Compteur au moment de l&apos;entretien (h)
+                  </label>
+                  <input
+                    id={`${idPrefix}-val-counter`}
+                    type="number"
+                    step="any"
+                    min={
+                      getEffectiveMaintenanceTiers(validatingEq).find((t) => t.id === valTierId)
+                        ?.tierType === 'MAJOR'
+                        ? validatingEq.lastMajorHours
+                        : 0
+                    }
+                    value={valCounter}
+                    onChange={(e) => setValCounter(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
             </div>
-            {validatingEq.hasHourCounter && (
-              <div className="field">
-                <label htmlFor={`${idPrefix}-val-counter`}>
-                  Compteur au moment de l&apos;entretien (h)
-                </label>
-                <input
-                  id={`${idPrefix}-val-counter`}
-                  type="number"
-                  step="any"
-                  min={
-                    getEffectiveMaintenanceTiers(validatingEq).find((t) => t.id === valTierId)
-                      ?.tierType === 'MAJOR'
-                      ? validatingEq.lastMajorHours
-                      : 0
-                  }
-                  value={valCounter}
-                  onChange={(e) => setValCounter(e.target.value)}
-                  required
-                />
+            {valDateError && (
+              <div
+                role="alert"
+                style={{
+                  color: 'var(--red)',
+                  fontSize: 12,
+                  marginTop: -6,
+                  marginBottom: 10,
+                }}
+              >
+                {valDateError}
               </div>
             )}
             <div className="field">
