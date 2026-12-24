@@ -578,10 +578,10 @@ export function parseAndValidateImportJson(rawText: string): ParseImportResult {
   };
 }
 
-export function importStoreJson(rawText: string): ParseImportResult {
+export function importStoreJson(rawText: string, userId?: string): ParseImportResult {
   const result = parseAndValidateImportJson(rawText);
   if (result.ok) {
-    saveStoreData(result.data);
+    saveStoreData(result.data, userId);
   }
   return result;
 }
