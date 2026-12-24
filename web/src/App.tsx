@@ -100,11 +100,13 @@ export function App() {
   // Autorise l'envoi au cloud seulement après la 1re lecture distante,
   // pour qu'un navigateur neuf n'écrase pas les données du cloud avec les valeurs par défaut.
   const remoteReady = useRef(false);
+  const activeUidRef = useRef<string | null>(null);
   const uid = authUser?.uid ?? null;
 
   useEffect(() => {
     const unsubscribe = subscribeToAuth((user) => {
       // Never carry the previous session's local state into another account.
+      activeUidRef.current = user?.uid ?? null;
       setData(loadStoreData(user?.uid));
       setSpareParts([]);
       setEquipmentSpareParts([]);
@@ -166,6 +168,7 @@ export function App() {
     const unsubscribe = subscribeToRemoteStore(
       uid,
       (remoteData) => {
+        if (activeUidRef.current !== uid) return;
         skipNextRemotePush.current = true;
         remoteReady.current = true;
         const normalized = normalizeStoreData(remoteData);
@@ -174,6 +177,7 @@ export function App() {
       },
       setSyncStatus,
       () => {
+        if (activeUidRef.current !== uid) return;
         // Initialiser un compte uniquement depuis son propre cache, jamais depuis
         // les données anonymes ou celles d'un compte précédemment connecté.
         const current = loadStoreData(uid);
