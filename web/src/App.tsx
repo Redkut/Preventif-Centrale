@@ -111,6 +111,8 @@ export function App() {
       setAuthUser(user);
       setAuthReady(true);
       remoteReady.current = false;
+      skipNextRemotePush.current = false;
+      lastPushedSnapshotRef.current = '';
       if (!user) {
         setSyncStatus('disabled');
       }
@@ -185,9 +187,6 @@ export function App() {
     );
     return unsubscribe;
   }, [authReady, uid]);
-
-  const dataRef = useRef(data);
-  dataRef.current = data;
 
   // Save locally immediately; debounce cloud writes (>= 1.2s) and skip no-op writes for free-tier quota efficiency
   useEffect(() => {
