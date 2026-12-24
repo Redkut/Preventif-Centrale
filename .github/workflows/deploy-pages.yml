@@ -53,6 +53,12 @@ jobs:
       - name: E2E tests (Playwright)
         working-directory: web/e2e
         run: npm run test:smoke
+      - name: Install Firestore rules test tools
+        working-directory: .
+        run: npm install --no-save --package-lock=false @firebase/rules-unit-testing firebase-tools
+      - name: Firestore security rules tests
+        working-directory: .
+        run: npx firebase emulators:exec --only firestore --project demo-nocibe "node --test firestore.test.js"
       - name: Setup Pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
