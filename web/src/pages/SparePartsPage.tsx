@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   CloudUpload,
   Download,
+  FileJson,
   Package,
   RotateCcw,
   Search,
@@ -204,6 +205,43 @@ export function SparePartsPage({
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadImportTemplate = () => {
+    const template: SparePart[] = [
+      {
+        code_article: '00001',
+        description: 'Filtre à huile (exemple)',
+        famille: 'FILTRATION',
+        emplacement: 'MAG-A1',
+        unite_stockage: 'PCS',
+        qte_dispo: 10,
+        qte_reservee: 2,
+        qte_totale: 12,
+        en_da: 0,
+        en_commande: 5,
+      },
+      {
+        code_article: '00002',
+        description: 'Joint de culasse (exemple)',
+        famille: 'MOTEUR',
+        emplacement: 'MAG-B3',
+        unite_stockage: 'PCS',
+        qte_dispo: 4,
+        qte_reservee: 0,
+        qte_totale: 4,
+        en_da: 2,
+        en_commande: 0,
+      },
+    ];
+    const json = serializeSparePartsJson(template);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'modele_import_magasin.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleToggleBrowserNotifications = async () => {
     if (!meta.browserNotificationsEnabled) {
       if (typeof Notification === 'undefined') {
@@ -388,6 +426,14 @@ export function SparePartsPage({
               <CloudUpload size={16} /> Synchro Cloud
             </button>
           )}
+
+          <button
+            className="btn btn-ghost"
+            onClick={handleDownloadImportTemplate}
+            title="Télécharger un fichier JSON modèle prêt à remplir"
+          >
+            <FileJson size={16} /> Modèle import
+          </button>
 
           <button
             className="btn btn-primary"

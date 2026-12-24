@@ -1,6 +1,10 @@
 import React from 'react';
 import {
   AlertTriangle,
+  Download,
+  FileJson,
+  FileSpreadsheet,
+  FileText,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -22,7 +26,7 @@ export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) 
     familyId, setFamilyId,
     query, setQuery,
     setPage,
-    fileInputRef, jsonInputRef,
+    jsonInputRef,
     importError,
     profiles,
     profile,
@@ -34,8 +38,11 @@ export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) 
     resetAllFilters,
   } = state;
   const {
-    handleFileChange,
     handleJsonFileChange,
+    handleExportJson,
+    handleExportMissingExcel,
+    handleExportMissingPdf,
+    handleDownloadImportTemplate,
     handleRelinkAll,
     openNewPartModal,
   } = actions;
@@ -85,13 +92,6 @@ export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) 
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
           <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xlsx,.xls,.csv"
-            className="hidden-input"
-            onChange={handleFileChange}
-          />
-          <input
             ref={jsonInputRef}
             type="file"
             accept=".json,application/json"
@@ -100,20 +100,69 @@ export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) 
           />
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="btn btn-primary"
+            onClick={handleDownloadImportTemplate}
+            className="btn btn-ghost"
+            style={{ border: '1px solid var(--border)' }}
           >
-            <Upload size={15} />
-            Importer Excel (Nomenclature)
+            <FileJson size={15} />
+            Modèle import
           </button>
           <button
             type="button"
             onClick={() => jsonInputRef.current?.click()}
-            className="btn btn-ghost"
-            style={{ border: '1px solid var(--border)' }}
+            className="btn btn-primary"
           >
             <Upload size={15} />
             Importer JSON
+          </button>
+          <button
+            type="button"
+            onClick={handleExportJson}
+            disabled={familyParts.length === 0}
+            className="btn btn-ghost"
+            style={{
+              border: '1px solid var(--border)',
+              opacity: familyParts.length === 0 ? 0.5 : 1,
+            }}
+          >
+            <Download size={15} />
+            Exporter JSON
+          </button>
+          <button
+            type="button"
+            onClick={handleExportMissingExcel}
+            disabled={kpis.rupture === 0}
+            title={
+              kpis.rupture === 0
+                ? 'Aucune pièce liée en manque dans le magasin'
+                : `Exporter les ${kpis.rupture} pièce(s) en manque au format Excel (.xlsx)`
+            }
+            className="btn btn-ghost"
+            style={{
+              border: '1px solid var(--border)',
+              opacity: kpis.rupture === 0 ? 0.5 : 1,
+            }}
+          >
+            <FileSpreadsheet size={15} />
+            Manquants Excel ({kpis.rupture})
+          </button>
+          <button
+            type="button"
+            onClick={handleExportMissingPdf}
+            disabled={kpis.rupture === 0}
+            title={
+              kpis.rupture === 0
+                ? 'Aucune pièce liée en manque dans le magasin'
+                : `Exporter les ${kpis.rupture} pièce(s) en manque au format PDF`
+            }
+            className="btn btn-ghost"
+            style={{
+              border: '1px solid var(--border)',
+              opacity: kpis.rupture === 0 ? 0.5 : 1,
+            }}
+          >
+            <FileText size={15} />
+            Manquants PDF ({kpis.rupture})
           </button>
           <button
             type="button"

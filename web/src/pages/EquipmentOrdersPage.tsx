@@ -1,5 +1,5 @@
-import React, { useId, useMemo, useState } from 'react';
-import { CheckCircle2, Plus, Trash2 } from 'lucide-react';
+import React, { useId, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, FileJson, Plus, Trash2, Upload } from 'lucide-react';
 import {
   DatePickerInput,
   formatDateFrench,
@@ -8,6 +8,10 @@ import {
 import { MaintenanceProgressBar } from '../components/MaintenanceProgressBar';
 import { TierConfigurator } from '../components/TierConfigurator';
 import { TurboUnitsPanel } from '../components/TurboUnitsPanel';
+import {
+  parsePurchaseOrdersExcelOrCsv,
+  parsePurchaseOrdersJson,
+} from '../domain/purchaseOrderImport';
 import { TurboSyncAction } from '../domain/turboManager';
 import {
   getLinkedDefectsForEquipment,
@@ -45,6 +49,7 @@ interface Props {
   onSaveEquipment: (eq: Equipment) => void;
   onDeleteEquipment: (id: string) => void;
   onSaveOrder: (po: PurchaseOrder) => void;
+  onBatchSaveOrders?: (orders: PurchaseOrder[]) => void;
   onDeleteOrder: (id: string) => void;
   onSaveDefect: (def: DefectRecord) => void;
   onDeleteDefect: (id: string) => void;
@@ -57,6 +62,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
   onSaveEquipment,
   onDeleteEquipment,
   onSaveOrder,
+  onBatchSaveOrders,
   onDeleteOrder,
   onSaveDefect,
   onDeleteDefect,
@@ -72,6 +78,59 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
   const [editingDefect, setEditingDefect] = useState<DefectRecord | null>(null);
   const [editingEquipment, setEditingEquipment] = useState<Equipment | null>(null);
   const [pendingDeleteEquipment, setPendingDeleteEquipment] = useState<Equipment | null>(null);
+
+  const daExcelInputRef = useRef<HTMLInputElement | null>(null);
+  const daJsonInputRef = useRef<HTMLInputElement | null>(null);
+  const [daImportFeedback, setDaImportFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  const applyImportedOrders = (
+    result: Awaited<ReturnType<typeof parsePurchaseOrdersExcelOrCsv>>
+  ) => {
+    if (result.errors.length > 0) {
+      setDaImportFeedback({ type: 'error', message: result.errors.join(' ') });
+      return;
+    }
+    if (onBatchSaveOrders) {
+      onBatchSaveOrders(result.orders);
+    } else {
+      result.orders.forEach((po) => onSaveOrder(po));
+    }
+    const skippedPart =
+      result.skippedCount > 0 ? `, ${result.skippedCount} ligne(s) ignorée(s)` : '';
+    setDaImportFeedback({
+      type: 'success',
+      message: `Import DA réussi : ${result.addedCount} ajoutée(s), ${result.updatedCount} mise(s) à jour${skippedPart}.`,
+    });
+  };
+
+  const handleImportDaExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setDaImportFeedback(null);
+    const result = await parsePurchaseOrdersExcelOrCsv(file, data.purchaseOrders);
+    applyImportedOrders(result);
+  };
+
+  const handleImportDaJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setDaImportFeedback(null);
+    try {
+      const text = await file.text();
+      const result = parsePurchaseOrdersJson(text, data.purchaseOrders);
+      applyImportedOrders(result);
+    } catch (err) {
+      setDaImportFeedback({
+        type: 'error',
+        message: `Erreur de lecture JSON : ${(err as Error).message}`,
+      });
+    }
+  };
 
   const defaultValidationDate = useMemo(() => {
     const parsed = parseFrenchOrIsoDate(data.profile.lastReadingDate);
@@ -144,7 +203,7 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
           <h2>Équipements, Commandes DA & Défauts</h2>
           <p>Cliquez sur n'importe quelle ligne pour la modifier ou en ajouter une nouvelle</p>
         </div>
-        <div className="row-gap-8">
+        <div className="row-gap-8" style={{ flexWrap: 'wrap' }}>
           {subTab === 'equipments' && (
             <button
               className="btn btn-primary"
@@ -178,23 +237,55 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
             </button>
           )}
           {subTab === 'orders' && (
-            <button
-              className="btn btn-primary"
-              onClick={() =>
-                setEditingOrder({
-                  id: `po_${Date.now()}`,
-                  orderNumber: data.purchaseOrders.length + 1,
-                  daNumber: '',
-                  lcNumber: '',
-                  designation: '',
-                  status: 'EN_ATTENTE',
-                  observation: '',
-                  linkedEquipment: '',
-                })
-              }
-            >
-              <Plus size={16} /> Nouvelle DA
-            </button>
+            <>
+              <input
+                ref={daExcelInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="hidden-input"
+                onChange={handleImportDaExcel}
+              />
+              <input
+                ref={daJsonInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden-input"
+                onChange={handleImportDaJson}
+              />
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ border: '1px solid var(--border)' }}
+                onClick={() => daExcelInputRef.current?.click()}
+              >
+                <Upload size={15} /> Importer DA (Excel)
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ border: '1px solid var(--border)' }}
+                onClick={() => daJsonInputRef.current?.click()}
+              >
+                <FileJson size={15} /> Importer DA (JSON)
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() =>
+                  setEditingOrder({
+                    id: `po_${Date.now()}`,
+                    orderNumber: data.purchaseOrders.length + 1,
+                    daNumber: '',
+                    lcNumber: '',
+                    designation: '',
+                    status: 'EN_ATTENTE',
+                    observation: '',
+                    linkedEquipment: '',
+                  })
+                }
+              >
+                <Plus size={16} /> Nouvelle DA
+              </button>
+            </>
           )}
           {subTab === 'defects' && (
             <button
@@ -217,6 +308,36 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
           )}
         </div>
       </div>
+
+      {daImportFeedback && (
+        <div
+          className="card"
+          role={daImportFeedback.type === 'error' ? 'alert' : 'status'}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            marginBottom: 14,
+            borderLeft: `4px solid ${
+              daImportFeedback.type === 'error' ? 'var(--red)' : 'var(--green)'
+            }`,
+            background:
+              daImportFeedback.type === 'error' ? 'var(--red-soft)' : 'var(--green-soft)',
+            fontSize: 13,
+          }}
+        >
+          <span>{daImportFeedback.message}</span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setDaImportFeedback(null)}
+            aria-label="Fermer le message"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       <div className="tabs-bar">
         <button

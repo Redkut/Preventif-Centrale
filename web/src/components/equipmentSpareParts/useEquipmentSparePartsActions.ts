@@ -6,6 +6,11 @@ import {
   relinkEquipmentPartsWithStore,
   replaceEquipmentSpareParts,
 } from '../../domain/equipmentSpareParts';
+import {
+  buildMissingPartsReport,
+  exportMissingPartsToExcel,
+  exportMissingPartsToPdf,
+} from '../../domain/missingPartsExport';
 import { BaseQtyType, EquipmentSparePart, SparePart } from '../../types/nocibe';
 import { EquipmentSparePartsState } from './useEquipmentSparePartsState';
 
@@ -18,6 +23,8 @@ export function useEquipmentSparePartsActions(
   const {
     familyId,
     profile,
+    familyParts,
+    storeMap,
     pendingImport,
     importMode,
     editingPart,
@@ -227,9 +234,90 @@ export function useEquipmentSparePartsActions(
     setEditingPart(null);
   };
 
+  const handleExportJson = () => {
+    if (familyParts.length === 0) return;
+    const json = JSON.stringify(familyParts, null, 2);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const safeFamily = familyId.toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
+    a.download = `nomenclature_${safeFamily}_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadImportTemplate = () => {
+    const safeFamily = familyId.toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
+    const template = [
+      {
+        manufacturerRef: 'EX-REF-001',
+        sectionNo: 'L51000',
+        sectionName: 'Exemple section moteur',
+        subsystem: 'Injection / Filtration',
+        itemNo: '10',
+        designation: 'Filtre à huile (exemple par moteur)',
+        baseQtyType: 'Eng',
+        baseQty: 2,
+        code_article: '',
+        notes: 'Remplacer par vos données réelles',
+      },
+      {
+        manufacturerRef: 'EX-REF-002',
+        sectionNo: 'L52000',
+        sectionName: 'Exemple section cylindre',
+        subsystem: 'Culasse',
+        itemNo: '20',
+        designation: 'Joint de culasse (exemple par cylindre)',
+        baseQtyType: 'Cyl',
+        baseQty: 1,
+        code_article: '00001',
+        notes: 'Laisser code_article vide pour lier manuellement',
+      },
+    ];
+    const json = JSON.stringify(template, null, 2);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `modele_import_${safeFamily}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportMissingExcel = async () => {
+    setImportError(null);
+    const report = buildMissingPartsReport(familyParts, storeMap, profile);
+    if (report.rows.length === 0) return;
+    try {
+      await exportMissingPartsToExcel(report);
+    } catch (err) {
+      setImportError(
+        `Erreur lors de l'export Excel des pièces manquantes : ${(err as Error).message}`
+      );
+    }
+  };
+
+  const handleExportMissingPdf = async () => {
+    setImportError(null);
+    const report = buildMissingPartsReport(familyParts, storeMap, profile);
+    if (report.rows.length === 0) return;
+    try {
+      await exportMissingPartsToPdf(report);
+    } catch (err) {
+      setImportError(
+        `Erreur lors de l'export PDF des pièces manquantes : ${(err as Error).message}`
+      );
+    }
+  };
+
   return {
     handleFileChange,
     handleJsonFileChange,
+    handleExportJson,
+    handleExportMissingExcel,
+    handleExportMissingPdf,
+    handleDownloadImportTemplate,
     confirmImport,
     handleRelinkAll,
     handleAssignStoreCode,

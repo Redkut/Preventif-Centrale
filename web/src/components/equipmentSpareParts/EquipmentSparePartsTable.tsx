@@ -48,8 +48,8 @@ export const EquipmentSparePartsTable: React.FC<Props> = ({ state, actions }) =>
         {familyParts.length === 0 ? (
           <div className="gtg-empty">
             Aucune pièce importée pour <strong>{profile.label}</strong>. Clique sur{' '}
-            <strong>Importer Excel (Nomenclature)</strong> pour injecter la feuille
-            Nomenclature.
+            <strong>Modèle import</strong> pour télécharger le modèle puis{' '}
+            <strong>Importer JSON</strong> pour charger la nomenclature.
           </div>
         ) : (
           <div className="gtg-table-wrap">

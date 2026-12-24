@@ -331,6 +331,13 @@ export function App() {
     }));
   };
 
+  const handleBatchSaveOrders = (orders: PurchaseOrder[]) => {
+    setData((prev) => ({
+      ...prev,
+      purchaseOrders: orders,
+    }));
+  };
+
   const handleDeleteOrder = (id: string) => {
     setData((prev) => ({
       ...prev,
@@ -759,6 +766,7 @@ export function App() {
             onSaveEquipment={handleSaveEquipment}
             onDeleteEquipment={handleDeleteEquipment}
             onSaveOrder={handleSaveOrder}
+            onBatchSaveOrders={handleBatchSaveOrders}
             onDeleteOrder={handleDeleteOrder}
             onSaveDefect={handleSaveDefect}
             onDeleteDefect={handleDeleteDefect}
