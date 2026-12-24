@@ -781,6 +781,7 @@ export function App() {
         {tab === 'pdf' && (
           <PdfReportPage
             data={data}
+            userId={uid ?? undefined}
             onUpdateProfile={handleUpdateProfile}
             onImportData={(imported) => setData(imported)}
             onResetData={() => setData(resetStoreData(uid ?? undefined))}
