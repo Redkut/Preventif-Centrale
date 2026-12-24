@@ -13,6 +13,7 @@ interface Props {
   onUpdateProfile: (profile: PlantProfile) => void;
   onImportData: (imported: NocibeStoreData) => void;
   onResetData: () => void;
+  userId?: string;
 }
 
 interface SignatoryRow {
@@ -42,6 +43,7 @@ export const PdfReportPage: React.FC<Props> = ({
   onUpdateProfile,
   onImportData,
   onResetData,
+  userId,
 }) => {
   const currentYear = new Date().getFullYear();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -167,7 +169,7 @@ export const PdfReportPage: React.FC<Props> = ({
 
   const confirmImportJson = () => {
     if (!pendingImport) return;
-    const saved = importStoreJson(pendingImport.rawText);
+    const saved = importStoreJson(pendingImport.rawText, userId);
     if (!saved.ok) {
       setFeedback({
         type: 'error',
