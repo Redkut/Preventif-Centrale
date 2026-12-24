@@ -98,6 +98,16 @@ describe('storage & seedData', () => {
     expect(localStorage.getItem(`${STORAGE_KEY}_bob_uid`)).not.toBeNull();
   });
 
+  it('importe un JSON dans le cache du compte actif sans toucher au cache anonyme', () => {
+    const incoming = createSeedData();
+    incoming.profile.plantName = 'IMPORT ALICE';
+    const result = importStoreJson(JSON.stringify(incoming), 'alice_uid');
+
+    expect(result.ok).toBe(true);
+    expect(loadStoreData('alice_uid').profile.plantName).toBe('IMPORT ALICE');
+    expect(loadStoreData().profile.plantName).toBe('CENTRALE ELECTRIQUE NOCIBE');
+  });
+
   it('parseAndValidateImportJson restitue fidèlement un export valide et ses personnalisations', () => {
     const seed = createSeedData();
     seed.equipments[0].currentHours = 77100;
