@@ -578,47 +578,52 @@ export function parseAndValidateImportJson(rawText: string): ParseImportResult {
   };
 }
 
-export function importStoreJson(rawText: string): ParseImportResult {
+export function importStoreJson(rawText: string, userId?: string): ParseImportResult {
   const result = parseAndValidateImportJson(rawText);
   if (result.ok) {
-    saveStoreData(result.data);
+    saveStoreData(result.data, userId);
   }
   return result;
 }
 
-export function loadStoreData(): NocibeStoreData {
+function getStorageKey(userId?: string): string {
+  return userId ? `${STORAGE_KEY}_${encodeURIComponent(userId)}` : STORAGE_KEY;
+}
+
+export function loadStoreData(userId?: string): NocibeStoreData {
+  const key = getStorageKey(userId);
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) {
       const seed = createSeedData();
-      saveStoreData(seed);
+      saveStoreData(seed, userId);
       return seed;
     }
     const parsed = parseAndValidateImportJson(raw);
     if (!parsed.ok) {
       const seed = createSeedData();
-      saveStoreData(seed);
+      saveStoreData(seed, userId);
       return seed;
     }
     return parsed.data;
   } catch {
     const seed = createSeedData();
-    saveStoreData(seed);
+    saveStoreData(seed, userId);
     return seed;
   }
 }
 
-export function saveStoreData(data: NocibeStoreData): void {
+export function saveStoreData(data: NocibeStoreData, userId?: string): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(getStorageKey(userId), JSON.stringify(data));
   } catch {
     // Ignore quota errors
   }
 }
 
-export function resetStoreData(): NocibeStoreData {
+export function resetStoreData(userId?: string): NocibeStoreData {
   const seed = createSeedData();
-  saveStoreData(seed);
+  saveStoreData(seed, userId);
   return seed;
 }
 
