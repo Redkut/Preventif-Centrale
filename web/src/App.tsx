@@ -118,45 +118,40 @@ export function App() {
     return unsubscribe;
   }, []);
 
-  // Load only the current user's local catalogue (or the anonymous local workspace).
+  // Load local catalogues first, then let Firestore override them when a cloud
+  // snapshot exists. A late IndexedDB response must never overwrite cloud data.
   useEffect(() => {
     if (!authReady) return;
     let cancelled = false;
-    void loadSparePartsFromIdb(uid ?? undefined).then((localItems) => {
-      if (!cancelled) setSpareParts(localItems);
-    });
-    void loadEquipmentSparePartsFromIdb(uid ?? undefined).then((localEq) => {
-      if (!cancelled) setEquipmentSpareParts(localEq);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [authReady, uid]);
 
-  // Load cloud spare parts only when authenticated
-  useEffect(() => {
-    if (!authReady || !uid) return;
-    let cancelled = false;
-    void loadSparePartsChunked(uid)
-      .then((remote) => {
-        if (!cancelled && remote !== null) {
-          setSpareParts(remote.items);
-          void saveSparePartsToIdb(remote.items, uid);
-        }
-      })
-      .catch((err) => {
-        console.error('[sync] lecture spareParts', err);
-      });
-    void loadEquipmentSparePartsChunked(uid)
-      .then((remoteEq) => {
-        if (!cancelled && remoteEq !== null) {
-          setEquipmentSpareParts(remoteEq);
-          void saveEquipmentSparePartsToIdb(remoteEq, uid);
-        }
-      })
-      .catch((err) => {
-        console.error('[sync] lecture equipmentSpareParts', err);
-      });
+    const loadCatalogues = async () => {
+      const [localSpare, localEquipment] = await Promise.all([
+        loadSparePartsFromIdb(uid ?? undefined),
+        loadEquipmentSparePartsFromIdb(uid ?? undefined),
+      ]);
+      if (cancelled) return;
+      setSpareParts(localSpare);
+      setEquipmentSpareParts(localEquipment);
+
+      if (!uid) return;
+      const [remoteSpare, remoteEquipment] = await Promise.all([
+        loadSparePartsChunked(uid),
+        loadEquipmentSparePartsChunked(uid),
+      ]);
+      if (cancelled) return;
+      if (remoteSpare !== null) {
+        setSpareParts(remoteSpare.items);
+        await saveSparePartsToIdb(remoteSpare.items, uid);
+      }
+      if (remoteEquipment !== null) {
+        setEquipmentSpareParts(remoteEquipment);
+        await saveEquipmentSparePartsToIdb(remoteEquipment, uid);
+      }
+    };
+
+    void loadCatalogues().catch((err) => {
+      console.error('[sync] lecture des catalogues de pièces', err);
+    });
     return () => {
       cancelled = true;
     };
