@@ -68,14 +68,7 @@ type Tab = 'dashboard' | 'planning' | 'equipment' | 'spareParts' | 'history' | '
 export function App() {
   const [data, setData] = useState<NocibeStoreData>(() => loadStoreData());
   const [spareParts, setSpareParts] = useState<SparePart[]>([]);
-  const [equipmentSpareParts, setEquipmentSpareParts] = useState<EquipmentSparePart[]>(() => {
-    try {
-      const raw = localStorage.getItem('nocibe_eq_parts_cache');
-      return raw ? (JSON.parse(raw) as EquipmentSparePart[]) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [equipmentSpareParts, setEquipmentSpareParts] = useState<EquipmentSparePart[]>([]);
   const [spareSyncProgress, setSpareSyncProgress] = useState<{
     label: string;
     done: number;
@@ -111,33 +104,34 @@ export function App() {
 
   useEffect(() => {
     const unsubscribe = subscribeToAuth((user) => {
+      // Never carry the previous session's local state into another account.
+      setData(loadStoreData(user?.uid));
+      setSpareParts([]);
+      setEquipmentSpareParts([]);
       setAuthUser(user);
       setAuthReady(true);
+      remoteReady.current = false;
       if (!user) {
-        remoteReady.current = false;
         setSyncStatus('disabled');
       }
     });
     return unsubscribe;
   }, []);
 
-  // Load local IndexedDB spare parts once on mount
+  // Load only the current user's local catalogue (or the anonymous local workspace).
   useEffect(() => {
+    if (!authReady) return;
     let cancelled = false;
-    void loadSparePartsFromIdb().then((localItems) => {
-      if (!cancelled && localItems.length > 0) {
-        setSpareParts(localItems);
-      }
+    void loadSparePartsFromIdb(uid ?? undefined).then((localItems) => {
+      if (!cancelled) setSpareParts(localItems);
     });
-    void loadEquipmentSparePartsFromIdb().then((localEq) => {
-      if (!cancelled && localEq.length > 0) {
-        setEquipmentSpareParts(localEq);
-      }
+    void loadEquipmentSparePartsFromIdb(uid ?? undefined).then((localEq) => {
+      if (!cancelled) setEquipmentSpareParts(localEq);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [authReady, uid]);
 
   // Load cloud spare parts only when authenticated
   useEffect(() => {
@@ -145,9 +139,9 @@ export function App() {
     let cancelled = false;
     void loadSparePartsChunked(uid)
       .then((remote) => {
-        if (!cancelled && remote && remote.items.length > 0) {
+        if (!cancelled && remote !== null) {
           setSpareParts(remote.items);
-          void saveSparePartsToIdb(remote.items);
+          void saveSparePartsToIdb(remote.items, uid);
         }
       })
       .catch((err) => {
@@ -155,9 +149,9 @@ export function App() {
       });
     void loadEquipmentSparePartsChunked(uid)
       .then((remoteEq) => {
-        if (!cancelled && remoteEq && remoteEq.length > 0) {
+        if (!cancelled && remoteEq !== null) {
           setEquipmentSpareParts(remoteEq);
-          void saveEquipmentSparePartsToIdb(remoteEq);
+          void saveEquipmentSparePartsToIdb(remoteEq, uid);
         }
       })
       .catch((err) => {
@@ -183,9 +177,11 @@ export function App() {
       },
       setSyncStatus,
       () => {
-        // Aucun document cloud : on initialise avec les données locales.
+        // Initialiser un compte uniquement depuis son propre cache, jamais depuis
+        // les données anonymes ou celles d'un compte précédemment connecté.
+        const current = loadStoreData(uid);
+        setData(current);
         remoteReady.current = true;
-        const current = dataRef.current;
         lastPushedSnapshotRef.current = JSON.stringify(current);
         void pushRemoteStore(uid, current, setSyncStatus).catch((err) => {
           console.error('[sync] initialisation Firestore', err);
@@ -200,7 +196,7 @@ export function App() {
 
   // Save locally immediately; debounce cloud writes (>= 1.2s) and skip no-op writes for free-tier quota efficiency
   useEffect(() => {
-    saveStoreData(data);
+    saveStoreData(data, uid ?? undefined);
     if (!authReady || !uid) return;
     if (skipNextRemotePush.current) {
       skipNextRemotePush.current = false;
@@ -393,18 +389,14 @@ export function App() {
     }
     setSpareSyncError(null);
     try {
-      if (spareParts.length > 0) {
-        setSpareSyncProgress({ label: 'Magasin global', done: 0, total: 1 });
-        await pushSparePartsChunked(uid, spareParts, sparePartsMeta, (done, total) => {
-          setSpareSyncProgress({ label: 'Magasin global', done, total });
-        });
-      }
-      if (equipmentSpareParts.length > 0) {
-        setSpareSyncProgress({ label: 'Pièces GTG', done: 0, total: 1 });
-        await pushEquipmentSparePartsChunked(uid, equipmentSpareParts, (done, total) => {
-          setSpareSyncProgress({ label: 'Pièces GTG', done, total });
-        });
-      }
+      setSpareSyncProgress({ label: 'Magasin global', done: 0, total: 1 });
+      await pushSparePartsChunked(uid, spareParts, sparePartsMeta, (done, total) => {
+        setSpareSyncProgress({ label: 'Magasin global', done, total });
+      });
+      setSpareSyncProgress({ label: 'Pièces GTG', done: 0, total: 1 });
+      await pushEquipmentSparePartsChunked(uid, equipmentSpareParts, (done, total) => {
+        setSpareSyncProgress({ label: 'Pièces GTG', done, total });
+      });
     } catch (err) {
       console.error('[sync] échec synchronisation Cloud unifiée', err);
       setSpareSyncError(
@@ -421,7 +413,7 @@ export function App() {
   ) => {
     setSpareParts(nextItems);
     setData((prev) => ({ ...prev, sparePartsMeta }));
-    void saveSparePartsToIdb(nextItems);
+    void saveSparePartsToIdb(nextItems, uid ?? undefined);
     syncSparePartsToCloud(nextItems, sparePartsMeta);
   };
 
@@ -432,12 +424,7 @@ export function App() {
   const handleUpdateEquipmentSpareParts = useCallback(
     (nextItems: EquipmentSparePart[]) => {
       setEquipmentSpareParts(nextItems);
-      try {
-        localStorage.setItem('nocibe_eq_parts_cache', JSON.stringify(nextItems));
-      } catch {
-        // Ignorer si quota localStorage dépassé
-      }
-      void saveEquipmentSparePartsToIdb(nextItems);
+      void saveEquipmentSparePartsToIdb(nextItems, uid ?? undefined);
       if (uid) {
         void pushEquipmentSparePartsChunked(uid, nextItems).catch((err) => {
           console.error('[sync] échec envoi equipmentSpareParts', err);
@@ -802,7 +789,7 @@ export function App() {
             data={data}
             onUpdateProfile={handleUpdateProfile}
             onImportData={(imported) => setData(imported)}
-            onResetData={() => setData(resetStoreData())}
+            onResetData={() => setData(resetStoreData(uid ?? undefined))}
           />
         )}
       </main>
