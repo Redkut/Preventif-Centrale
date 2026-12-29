@@ -283,12 +283,22 @@ export const TurboUnitsPanel: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody>
-              {units.map((u) => {
-                const eff = computeEffectiveTurboHours(u, equipments);
-                const bars = computeTurboProgressBars(u, equipments);
-                const gtg = u.mountedOnGtgId
-                  ? gtgList.find((g) => g.id === u.mountedOnGtgId)
-                  : undefined;
+              {[...units]
+                .map((u) => ({
+                  u,
+                  eff: computeEffectiveTurboHours(u, equipments),
+                  bars: computeTurboProgressBars(u, equipments),
+                }))
+                .sort((a, b) => {
+                  const minA = Math.min(a.bars.overhaul.remainingHours, a.bars.cartridge.remainingHours);
+                  const minB = Math.min(b.bars.overhaul.remainingHours, b.bars.cartridge.remainingHours);
+                  if (Math.abs(minA - minB) > 0.001) return minA - minB;
+                  return a.u.serialNumber.localeCompare(b.u.serialNumber, 'fr', { numeric: true });
+                })
+                .map(({ u, eff, bars }) => {
+                  const gtg = u.mountedOnGtgId
+                    ? gtgList.find((g) => g.id === u.mountedOnGtgId)
+                    : undefined;
 
                 return (
                   <tr key={u.id}>

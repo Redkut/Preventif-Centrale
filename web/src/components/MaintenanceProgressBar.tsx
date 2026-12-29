@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatHours, ProgressLevel } from '../domain/scheduleEngine';
+import { formatRemainingHoursLabel, ProgressLevel } from '../domain/scheduleEngine';
 
 interface Props {
   title: string;
@@ -8,9 +8,11 @@ interface Props {
   targetText?: string;
   dateText?: string;
   level: ProgressLevel;
+  valueText?: string;
+  valueTitle?: string;
 }
 
-/** Barre d'évolution colorée : vert, bleu (proche), orange (alerte), rouge (dépassé). */
+/** Barre d'évolution colorée : vert (Nominal), jaune (< 1 000 h), orange (< 500 h), rouge (Dépassé). */
 export const MaintenanceProgressBar: React.FC<Props> = ({
   title,
   progressRatio,
@@ -18,18 +20,19 @@ export const MaintenanceProgressBar: React.FC<Props> = ({
   targetText,
   dateText,
   level,
+  valueText,
+  valueTitle,
 }) => {
   const pct = Math.round(Math.max(0, Math.min(1, progressRatio)) * 100);
-  const remainingText =
-    remainingHours <= 0
-      ? `dépassé de ${formatHours(Math.abs(remainingHours))}`
-      : `reste ${formatHours(remainingHours)}`;
+  const displayValue = valueText ?? formatRemainingHoursLabel(remainingHours);
 
   return (
     <div className="mbar">
       <div className="mbar-head">
         <span className="mbar-title">{title}</span>
-        <span className={`mbar-remaining level-${level}`}>{remainingText}</span>
+        <span className={`mbar-remaining level-${level}`} title={valueTitle}>
+          {displayValue}
+        </span>
       </div>
       <div
         className="progress-track"

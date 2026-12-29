@@ -1,0 +1,2946 @@
+<!DOCTYPE html>
+<!--
+================================================================================
+TABLEAU DE BORD MAINTENANCE PRÉVENTIVE — FICHIER AUTONOME (ZÉRO DÉPENDANCE)
+================================================================================
+
+1. CONTRAT D'ENTRÉE (STRUCTURE DE `DATA`)
+--------------------------------------------------------------------------------
+Chaque élément du tableau `DATA` représente un équipement suivi :
+
+  {
+    "nom": "GTG 2",                  // string obligatoire : libellé affiché
+    "type": "GTG",                   // string obligatoire : clé pour PREAVIS_JOURS
+    "compteur": 12470,               // number | null : compteur horaire actuel (h)
+    "consoParJour": 24,              // number | null | undefined : h/jour (si absent ou <= 0 -> conso inconnue)
+    "hs": false,                     // boolean optionnel (défaut : false)
+    "hsRaison": "Attente pièce",     // string optionnel : affichée si hs === true
+    "cycles": [                      // tableau des cycles de maintenance (3 attendus)
+      { "label": "Mineur",   "intervalle": 500,   "derniere": 12000 },
+      { "label": "Majeur",   "intervalle": 4000,  "derniere": 10200 },
+      { "label": "Overhaul", "intervalle": 12000, "derniere": 1910 }
+    ]
+  }
+
+Règles sur les champs manquants :
+  - `consoParJour` absent, null ou <= 0 : badge "⚠ conso inconnue", repli sur
+    `%` brut pour le départage, ligne placée en fin de liste dans le tri par défaut.
+  - `cycles[].derniere` null/undefined : cycle marqué `incomplete: true`, exclu
+    du calcul de marge et de la sélection du cycle critique.
+  - `compteur` null/undefined : tous les cycles sont considérés incomplets.
+
+2. TABLE `PREAVIS_JOURS` ET RÉSOLUTION PAR TYPE
+--------------------------------------------------------------------------------
+  const PREAVIS_JOURS = {
+    default: { "Mineur": 3, "Majeur": 14, "Overhaul": 45 },
+    "GTG":   { "Mineur": 3, "Majeur": 14, "Overhaul": 45 },
+    "SDMO":  { "Mineur": 2, "Majeur": 10, "Overhaul": 30 },
+    "LO":    { "Mineur": 5, "Majeur": 21, "Overhaul": 60 },
+    "CENT":  { "Mineur": 7, "Majeur": 21, "Overhaul": 60 },
+    "COMP":  { "Mineur": 3, "Majeur": 14, "Overhaul": 45 }
+  };
+
+Résolution :
+  PREAVIS_JOURS[equip.type]?.[cycle.label] ?? PREAVIS_JOURS.default[cycle.label]
+Un nouveau type d'équipement hérite automatiquement de `default` s'il n'est pas
+déclaré explicitement.
+
+3. GUIDE RAPIDE (README)
+--------------------------------------------------------------------------------
+• Ajouter un équipement :
+  Insérer un nouvel objet respectant le contrat ci-dessus dans la constante `DATA`
+  en bas de ce fichier. Les filtres de type sont générés dynamiquement depuis `DATA`.
+
+• Ajuster les seuils des KPI :
+  Modifier l'objet `SEUILS_KPI` dans le bloc <script> :
+    - `nominalVert` (défaut 70) / `nominalJaune` (défaut 50)
+    - `completionVert` (défaut 90) / `completionJaune` (défaut 70)
+    - `margeImminent` (défaut 7 j) / `margeProche` (défaut 30 j)
+    - `horizonTimelineJours` (défaut 90 j) / `maxBarresHistogramme` (défaut 10)
+
+• Ajuster les préavis par type × cycle :
+  Éditer directement `PREAVIS_JOURS[type][label]` (valeurs exprimées en jours).
+  Tous les calculs (cycle critique, couleurs, marges, graphiques, KPI) sont
+  automatiquement recalculés à partir de cette table.
+
+• Politique de périmètre des KPI :
+  Par défaut, les 5 KPI cards reflètent TOUJOURS le total du parc (non filtré),
+  tandis que la liste et les 3 graphiques SVG reflètent les filtres actifs.
+================================================================================
+-->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Tableau de bord autonome de maintenance préventive industrielle avec sélection du cycle critique par marge de préavis, KPI et graphiques SVG natifs." />
+  <title>Tableau de bord maintenance préventive</title>
+  <style>
+    /* -------------------------------------------------------------------------
+       VARIABLES CSS — Thème sombre par défaut + bascule clair automatique
+       Tous les contrastes texte/fond sont calibrés >= WCAG AA (4,5:1).
+    ------------------------------------------------------------------------- */
+    :root {
+      color-scheme: dark;
+      --bg: #0b111b;
+      --bg-elevated: #101926;
+      --surface: #131e2e;
+      --surface-hover: #19273b;
+      --surface-muted: #0f1724;
+      --border: #253349;
+      --border-strong: #374b69;
+      --text: #edf2f7;
+      --text-secondary: #c4d0df;
+      --text-muted: #93a4bc;
+      --accent: #5fa8ff;
+      --accent-soft: rgba(95, 168, 255, 0.14);
+      --accent-border: rgba(95, 168, 255, 0.55);
+
+      /* Couleurs sémantiques (contrastes AA sur fond sombre) */
+      --red: #f87171;
+      --red-fill: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.15);
+      --red-zone: rgba(239, 68, 68, 0.12);
+
+      --orange: #fb923c;
+      --orange-fill: #f97316;
+      --orange-soft: rgba(249, 115, 22, 0.15);
+      --orange-zone: rgba(249, 115, 22, 0.10);
+
+      --yellow: #facc15;
+      --yellow-fill: #eab308;
+      --yellow-soft: rgba(234, 179, 8, 0.15);
+
+      --green: #4ade80;
+      --green-fill: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.15);
+
+      --gray: #94a3b8;
+      --gray-fill: #64748b;
+      --gray-soft: rgba(100, 116, 139, 0.2);
+
+      --track-bg: #1e2c40;
+      --grid-line: rgba(148, 163, 184, 0.18);
+      --today-line: #f1f5f9;
+      --tooltip-bg: #0c1320;
+      --tooltip-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+      --card-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+      --focus-ring: #7cb8ff;
+
+      --radius: 10px;
+      --radius-sm: 6px;
+      --transition: 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        color-scheme: light;
+        --bg: #f3f6fa;
+        --bg-elevated: #ffffff;
+        --surface: #ffffff;
+        --surface-hover: #f5f8fc;
+        --surface-muted: #eef3f9;
+        --border: #d5dde8;
+        --border-strong: #b0bfd3;
+        --text: #0f172a;
+        --text-secondary: #334155;
+        --text-muted: #526278;
+        --accent: #1d4ed8;
+        --accent-soft: rgba(29, 78, 216, 0.09);
+        --accent-border: rgba(29, 78, 216, 0.45);
+
+        /* Couleurs sémantiques contrastées AA (>= 4,5:1) sur fond clair */
+        --red: #b91c1c;
+        --red-fill: #dc2626;
+        --red-soft: rgba(220, 38, 38, 0.1);
+        --red-zone: rgba(220, 38, 38, 0.09);
+
+        --orange: #c2410c;
+        --orange-fill: #ea580c;
+        --orange-soft: rgba(234, 88, 12, 0.1);
+        --orange-zone: rgba(234, 88, 12, 0.07);
+
+        --yellow: #854d0e;
+        --yellow-fill: #ca8a04;
+        --yellow-soft: rgba(202, 138, 4, 0.12);
+
+        --green: #15803d;
+        --green-fill: #16a34a;
+        --green-soft: rgba(22, 163, 74, 0.1);
+
+        --gray: #475569;
+        --gray-fill: #64748b;
+        --gray-soft: rgba(100, 116, 139, 0.14);
+
+        --track-bg: #e2e8f0;
+        --grid-line: rgba(51, 65, 85, 0.15);
+        --today-line: #0f172a;
+        --tooltip-bg: #ffffff;
+        --tooltip-shadow: 0 14px 34px rgba(15, 23, 42, 0.16);
+        --card-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+        --focus-ring: #1d4ed8;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px 24px 48px;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .app {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* En-tête sobre */
+    .page-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px 24px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: clamp(1.3rem, 2.1vw, 1.65rem);
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text);
+    }
+
+    .page-subtitle {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .legend-inline {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .legend-swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* -------------------------------------------------------------------------
+       PARTIE 3 — KPI CARDS (5 colonnes desktop, 2 tablette, 1 mobile)
+    ------------------------------------------------------------------------- */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      min-height: 110px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+      color: inherit;
+      font: inherit;
+      transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition), background-color var(--transition);
+    }
+
+    button.kpi-card {
+      width: 100%;
+      cursor: pointer;
+    }
+
+    button.kpi-card:hover {
+      box-shadow: var(--card-shadow);
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    button.kpi-card.is-active {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+      box-shadow: var(--card-shadow);
+    }
+
+    .kpi-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kpi-icon {
+      font-size: 1rem;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kpi-value {
+      font-size: clamp(1.6rem, 2.3vw, 2rem);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.3;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .kpi-action-hint {
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    .val-green { color: var(--green); }
+    .val-yellow { color: var(--yellow); }
+    .val-orange { color: var(--orange); }
+    .val-red { color: var(--red); }
+    .val-gray { color: var(--gray); }
+
+    /* -------------------------------------------------------------------------
+       PARTIE 4 — GRAPHIQUES SVG (grille 2 + 1 desktop)
+    ------------------------------------------------------------------------- */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.85fr) minmax(290px, 1fr);
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .chart-card-timeline {
+      grid-column: 1 / -1;
+    }
+
+    .chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .chart-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .chart-note {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .chart-body {
+      width: 100%;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 180px;
+    }
+
+    .chart-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .chart-svg text {
+      font-family: var(--font-sans);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .chart-empty {
+      margin: 0;
+      padding: 28px 16px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    /* Donut + légende */
+    .donut-layout {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .donut-svg-wrap {
+      position: relative;
+      width: 184px;
+      height: 184px;
+      flex-shrink: 0;
+    }
+
+    .donut-segment {
+      cursor: pointer;
+      transition: stroke-width var(--transition), opacity var(--transition);
+    }
+
+    .donut-segment:hover,
+    .donut-segment:focus {
+      outline: none;
+      opacity: 0.92;
+    }
+
+    .donut-tooltip {
+      position: absolute;
+      left: 50%;
+      bottom: -8px;
+      transform: translateX(-50%);
+      background: var(--tooltip-bg);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 4px 8px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: var(--tooltip-shadow);
+      opacity: 0;
+      transition: opacity 120ms ease;
+      z-index: 5;
+    }
+
+    .donut-tooltip.is-visible {
+      opacity: 1;
+    }
+
+    .donut-legend {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 145px;
+      flex: 1;
+      max-width: 210px;
+    }
+
+    .donut-legend-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .donut-legend-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    .donut-legend-val {
+      color: var(--text);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .timeline-footer {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      min-height: 16px;
+    }
+
+    /* -------------------------------------------------------------------------
+       PARTIE 5 — BARRE DE FILTRES + RECHERCHE
+    ------------------------------------------------------------------------- */
+    .list-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .filters-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 14px;
+    }
+
+    .search-wrap {
+      position: relative;
+      flex: 1 1 220px;
+      max-width: 300px;
+      min-width: 180px;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 15px;
+      height: 15px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 100%;
+      height: 36px;
+      padding: 0 32px 0 32px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font: inherit;
+      font-size: 13px;
+      transition: border-color var(--transition), background-color var(--transition);
+    }
+
+    .search-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .search-input:hover {
+      border-color: var(--border-strong);
+    }
+
+    .search-clear {
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 26px;
+      height: 26px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .search-clear:hover {
+      color: var(--text);
+      background: var(--surface-hover);
+    }
+
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .filter-group-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-right: 2px;
+      white-space: nowrap;
+    }
+
+    .filter-btn {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      font-variant-numeric: tabular-nums;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background-color var(--transition), border-color var(--transition), color var(--transition);
+    }
+
+    .filter-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+      background: var(--surface-hover);
+    }
+
+    .filter-btn.is-active {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .filter-btn[data-state="depasse"].is-active {
+      border-color: var(--red-fill);
+      background: var(--red-soft);
+      color: var(--red);
+    }
+
+    .filter-btn[data-state="imminent"].is-active {
+      border-color: var(--orange-fill);
+      background: var(--orange-soft);
+      color: var(--orange);
+    }
+
+    .filter-btn[data-state="proche"].is-active {
+      border-color: var(--yellow-fill);
+      background: var(--yellow-soft);
+      color: var(--yellow);
+    }
+
+    .filter-btn[data-state="nominal"].is-active {
+      border-color: var(--green-fill);
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .filter-btn[data-state="hs"].is-active {
+      border-color: var(--gray-fill);
+      background: var(--gray-soft);
+      color: var(--text);
+    }
+
+    .filters-meta {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      white-space: nowrap;
+    }
+
+    .btn-reset {
+      height: 32px;
+      padding: 0 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color var(--transition), border-color var(--transition);
+    }
+
+    .btn-reset:hover {
+      background: var(--surface-hover);
+      border-color: var(--accent-border);
+    }
+
+    .result-count {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* -------------------------------------------------------------------------
+       PARTIE 1 & 2 — TABLEAU + BARRE UNIQUE + TOOLTIP + BASCULE MOBILE
+    ------------------------------------------------------------------------- */
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: visible;
+    }
+
+    .table-scroll {
+      width: 100%;
+      overflow-x: visible;
+    }
+
+    table.equip-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    .equip-table thead th {
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .equip-table thead th:first-child {
+      border-top-left-radius: var(--radius);
+    }
+
+    .equip-table thead th:last-child {
+      border-top-right-radius: var(--radius);
+    }
+
+    .equip-table th.num,
+    .equip-table td.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sort-btn {
+      background: transparent;
+      border: 0;
+      padding: 2px 0;
+      margin: 0;
+      color: inherit;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .sort-btn:hover {
+      color: var(--text);
+    }
+
+    .sort-btn.is-sorted {
+      color: var(--accent);
+    }
+
+    .sort-arrow {
+      font-size: 10px;
+      opacity: 0.45;
+      min-width: 10px;
+      text-align: center;
+    }
+
+    .sort-btn.is-sorted .sort-arrow {
+      opacity: 1;
+    }
+
+    .equip-row {
+      position: relative;
+      border-bottom: 1px solid var(--border);
+      transition: background-color var(--transition);
+    }
+
+    .equip-row:last-child {
+      border-bottom: 0;
+    }
+
+    .equip-row:hover,
+    .equip-row:focus-within {
+      background: var(--surface-hover);
+      z-index: 20;
+    }
+
+    .equip-row:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: -2px;
+    }
+
+    .equip-row.is-hs td {
+      color: var(--text-muted);
+    }
+
+    .equip-row td {
+      padding: 12px;
+      vertical-align: middle;
+    }
+
+    .equip-name {
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .equip-row.is-hs .equip-name {
+      color: var(--text-muted);
+    }
+
+    .equip-sub-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 3px;
+    }
+
+    .warn-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--orange);
+      white-space: nowrap;
+    }
+
+    .incomplete-inline {
+      font-size: 11.5px;
+      color: var(--yellow);
+      white-space: nowrap;
+    }
+
+    .equip-type {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .cell-cycle {
+      white-space: nowrap;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .cell-margin {
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .cell-eta {
+      white-space: nowrap;
+      color: var(--text-secondary);
+    }
+
+    /* Colonne progression desktop */
+    .col-progress {
+      min-width: 310px;
+      width: 34%;
+    }
+
+    .progress-desktop {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .bar-track {
+      position: relative;
+      flex: 1 1 140px;
+      min-width: 110px;
+      height: 11px;
+      background: var(--track-bg);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+      transform-origin: left center;
+    }
+
+    .fill-red { background: var(--red-fill); }
+    .fill-orange { background: var(--orange-fill); }
+    .fill-yellow { background: var(--yellow-fill); }
+    .fill-green { background: var(--green-fill); }
+    .fill-gray { background: var(--gray-fill); }
+
+    .bar-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      min-width: 196px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .bar-label-hs {
+      color: var(--gray);
+      font-weight: 500;
+    }
+
+    /* Pastilles mobiles (masquées en desktop) */
+    .progress-mobile {
+      display: none;
+    }
+
+    /* Tooltip détaillé desktop */
+    .cell-tooltip-anchor {
+      position: relative;
+    }
+
+    .cycle-tooltip {
+      position: absolute;
+      right: 12px;
+      top: calc(100% + 4px);
+      width: 560px;
+      max-width: calc(100vw - 32px);
+      background: var(--tooltip-bg);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--tooltip-shadow);
+      z-index: 60;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(-4px);
+      transition: opacity 140ms ease, transform 140ms ease, visibility 140ms ease;
+    }
+
+    .equip-row.tooltip-above .cycle-tooltip {
+      top: auto;
+      bottom: calc(100% + 4px);
+      transform: translateY(4px);
+    }
+
+    @media (min-width: 641px) {
+      .equip-row:hover .cycle-tooltip,
+      .equip-row:focus-within .cycle-tooltip {
+        opacity: 1;
+        visibility: visible;
+        transform: translateY(0);
+      }
+    }
+
+    .tooltip-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .tooltip-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tooltip-cycle {
+      display: grid;
+      grid-template-columns: 74px 72px 46px 66px 56px 1fr;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-muted);
+      border: 1px solid transparent;
+    }
+
+    .tooltip-cycle.is-crit {
+      border-color: var(--border-strong);
+      background: var(--surface-hover);
+    }
+
+    .tooltip-cycle-name {
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .mini-track {
+      height: 7px;
+      background: var(--track-bg);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .mini-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    .tooltip-num {
+      text-align: right;
+      white-space: nowrap;
+      color: var(--text-secondary);
+    }
+
+    .tooltip-margin {
+      text-align: right;
+      white-space: nowrap;
+      font-weight: 600;
+    }
+
+    .tooltip-incomplete {
+      grid-column: 2 / -1;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    .tooltip-footer {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px 14px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tooltip-footer strong {
+      color: var(--text);
+    }
+
+    .empty-state {
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* -------------------------------------------------------------------------
+       RESPONSIVE
+    ------------------------------------------------------------------------- */
+    @media (max-width: 1120px) {
+      .kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .col-progress {
+        min-width: 260px;
+      }
+    }
+
+    @media (max-width: 960px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .col-hide-md {
+        display: none;
+      }
+    }
+
+    /* Bascule mobile < 640px : 3 pastilles + panneau dépliable au tap */
+    @media (max-width: 640px) {
+      body {
+        padding: 14px 12px 36px;
+      }
+
+      .kpi-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .search-wrap {
+        max-width: none;
+        flex-basis: 100%;
+      }
+
+      .filters-meta {
+        margin-left: 0;
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .equip-table thead {
+        display: none;
+      }
+
+      .equip-table,
+      .equip-table tbody,
+      .equip-row,
+      .equip-row td {
+        display: block;
+        width: 100%;
+      }
+
+      .equip-row {
+        padding: 14px;
+        cursor: pointer;
+      }
+
+      .equip-row td {
+        padding: 0;
+      }
+
+      .equip-row td.col-hide-sm,
+      .equip-row td.col-hide-md {
+        display: none;
+      }
+
+      .equip-row td.col-name {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+
+      .equip-row td.col-type {
+        display: inline-block;
+        width: auto;
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-bottom: 8px;
+      }
+
+      .progress-desktop {
+        display: none;
+      }
+
+      .progress-mobile {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .pills-row {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+
+      .cycle-pill-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .cycle-pill {
+        width: 100%;
+        height: 28px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: #ffffff;
+      }
+
+      .cycle-pill.fill-yellow {
+        color: #1c1917;
+      }
+
+      .cycle-pill-label {
+        font-size: 11px;
+        color: var(--text-muted);
+        font-weight: 600;
+      }
+
+      .mobile-summary-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12.5px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .mobile-expand-hint {
+        font-size: 11.5px;
+        color: var(--accent);
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      /* Panneau dépliable au tap */
+      .cycle-tooltip {
+        position: static;
+        width: 100%;
+        max-width: none;
+        margin-top: 12px;
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: none;
+        box-shadow: none;
+        display: none;
+        background: var(--surface-muted);
+      }
+
+      .equip-row.is-expanded .cycle-tooltip {
+        display: block;
+      }
+
+      .tooltip-cycle {
+        grid-template-columns: 68px 1fr 48px;
+        gap: 6px 8px;
+      }
+
+      .tooltip-cycle .tooltip-detail-extra {
+        grid-column: 1 / -1;
+        display: flex;
+        justify-content: space-between;
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="page-header">
+      <div>
+        <h1 class="page-title">Tableau de bord maintenance préventive</h1>
+        <p class="page-subtitle">Sélection du cycle critique par marge de préavis (en jours avant intervention)</p>
+      </div>
+      <div class="legend-inline" aria-label="Légende des états">
+        <span class="legend-item"><span class="legend-swatch fill-red" aria-hidden="true"></span>Dépassé / préavis expiré</span>
+        <span class="legend-item"><span class="legend-swatch fill-orange" aria-hidden="true"></span>Imminent (&lt; 7 j)</span>
+        <span class="legend-item"><span class="legend-swatch fill-yellow" aria-hidden="true"></span>Proche (7–30 j)</span>
+        <span class="legend-item"><span class="legend-swatch fill-green" aria-hidden="true"></span>Nominal (≥ 30 j)</span>
+        <span class="legend-item"><span class="legend-swatch fill-gray" aria-hidden="true"></span>Hors service</span>
+      </div>
+    </header>
+
+    <!-- PARTIE 3 : 5 KPI cards (toujours calculées sur le total du parc) -->
+    <section class="kpi-grid" id="kpi-container" aria-label="Indicateurs clés du parc"></section>
+
+    <!-- PARTIE 4 : 3 graphiques SVG natifs (filtrés dynamiquement) -->
+    <section class="charts-grid" aria-label="Visualisations de maintenance">
+      <article class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">Heures restantes — cycle critique (top 10)</h2>
+          <span class="chart-note" id="histo-note"></span>
+        </div>
+        <div class="chart-body" id="chart-histogramme"></div>
+      </article>
+
+      <article class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">Répartition par état</h2>
+          <span class="chart-note" id="donut-note"></span>
+        </div>
+        <div class="chart-body" id="chart-donut"></div>
+      </article>
+
+      <article class="chart-card chart-card-timeline">
+        <div class="chart-header">
+          <h2 class="chart-title">Timeline des prochaines échéances (horizon 90 j)</h2>
+          <span class="chart-note">Points = échéances · bande rouge : 0–7 j · bande orange : 7–30 j</span>
+        </div>
+        <div class="chart-body" id="chart-timeline"></div>
+        <div class="timeline-footer" id="timeline-footer"></div>
+      </article>
+    </section>
+
+    <!-- PARTIE 5 : Barre de filtres + liste triable -->
+    <section class="list-section" aria-label="Liste des équipements">
+      <div class="filters-bar" role="region" aria-label="Filtres et recherche">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="search"
+            id="search-input"
+            class="search-input"
+            placeholder="Rechercher un équipement…"
+            aria-label="Rechercher un équipement par nom"
+            autocomplete="off"
+          />
+          <button
+            type="button"
+            id="search-clear"
+            class="search-clear hidden"
+            aria-label="Effacer la recherche"
+          >×</button>
+        </div>
+
+        <div class="filter-group" id="filter-types" role="group" aria-label="Filtrer par type d'équipement"></div>
+        <div class="filter-group" id="filter-states" role="group" aria-label="Filtrer par état"></div>
+
+        <div class="filters-meta">
+          <button type="button" id="btn-reset" class="btn-reset hidden">Réinitialiser</button>
+          <span class="result-count" id="result-count" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="equip-table" aria-label="Équipements et cycles critiques">
+            <thead>
+              <tr>
+                <th scope="col" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="nom">Nom <span class="sort-arrow" aria-hidden="true"></span></button>
+                </th>
+                <th scope="col" class="col-hide-md" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="type">Type <span class="sort-arrow" aria-hidden="true"></span></button>
+                </th>
+                <th scope="col" class="num col-hide-md" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="compteur">Compteur <span class="sort-arrow" aria-hidden="true"></span></button>
+                </th>
+                <th scope="col" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="cycle">Cycle <span class="sort-arrow" aria-hidden="true"></span></button>
+                </th>
+                <th scope="col" class="num" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="pct">% <span class="sort-arrow" aria-hidden="true"></span></button>
+                </th>
+                <th scope="col" class="num" aria-sort="ascending">
+                  <button type="button" class="sort-btn is-sorted" data-sort="marge">Marge <span class="sort-arrow" aria-hidden="true">▲</span></button>
+                </th>
+                <th scope="col" class="col-hide-md" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="echeance">Échéance <span class="sort-arrow" aria-hidden="true"></span></button>
+                </th>
+                <th scope="col" class="col-progress">Progression &amp; état</th>
+              </tr>
+            </thead>
+            <tbody id="equip-tbody"></tbody>
+          </table>
+        </div>
+        <div id="table-empty" class="empty-state hidden">
+          Aucun équipement ne correspond aux filtres actifs.
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =========================================================================
+         PARAMÉTRAGE : PRÉAVIS PAR TYPE × CYCLE & SEUILS KPI
+         ========================================================================= */
+      const PREAVIS_JOURS = {
+        default: { "Mineur": 3, "Majeur": 14, "Overhaul": 45 },
+        "GTG":   { "Mineur": 3, "Majeur": 14, "Overhaul": 45 },
+        "SDMO":  { "Mineur": 2, "Majeur": 10, "Overhaul": 30 },
+        "LO":    { "Mineur": 5, "Majeur": 21, "Overhaul": 60 },
+        "CENT":  { "Mineur": 7, "Majeur": 21, "Overhaul": 60 },
+        "COMP":  { "Mineur": 3, "Majeur": 14, "Overhaul": 45 }
+      };
+
+      const SEUILS_KPI = {
+        nominalVert: 70,
+        nominalJaune: 50,
+        completionVert: 90,
+        completionJaune: 70,
+        margeImminent: 7,
+        margeProche: 30,
+        horizonTimelineJours: 90,
+        maxBarresHistogramme: 10,
+        maxLignesTimeline: 15
+      };
+
+      const LIBELLE_COURT = {
+        "Mineur": "Min",
+        "Majeur": "Maj",
+        "Overhaul": "OH"
+      };
+
+      const ETATS_META = [
+        { key: "depasse",  label: "Critique", icon: "🔴", donutLabel: "Dépassé",  colorVar: "var(--red-fill)",    textVar: "var(--red)",    cls: "red" },
+        { key: "imminent", label: "Imminent", icon: "⚠️", donutLabel: "Imminent", colorVar: "var(--orange-fill)", textVar: "var(--orange)", cls: "orange" },
+        { key: "proche",   label: "Proche",   icon: "🟠", donutLabel: "Proche",   colorVar: "var(--yellow-fill)", textVar: "var(--yellow)", cls: "yellow" },
+        { key: "nominal",  label: "Nominal",  icon: "✅", donutLabel: "Nominal",  colorVar: "var(--green-fill)",  textVar: "var(--green)",  cls: "green" },
+        { key: "hs",       label: "HS",       icon: "⚫", donutLabel: "HS",       colorVar: "var(--gray-fill)",   textVar: "var(--gray)",   cls: "gray" }
+      ];
+
+      const ETAT_MAP = Object.create(null);
+      ETATS_META.forEach(function (e) { ETAT_MAP[e.key] = e; });
+
+      /* =========================================================================
+         JEU DE DONNÉES DE DÉMO (10 équipements · 5 types · tous les états)
+         ========================================================================= */
+      const DATA = [
+        {
+          nom: "GTG 1",
+          type: "GTG",
+          compteur: 24520,
+          consoParJour: 24,
+          hs: false,
+          cycles: [
+            { label: "Mineur",   intervalle: 500,   derniere: 24000 }, // 104 % · -20 h · -0,8 j · marge -3,8 j (dépassé)
+            { label: "Majeur",   intervalle: 4000,  derniere: 21000 }, // 88 %  · 480 h · 20 j · marge +6 j
+            { label: "Overhaul", intervalle: 12000, derniere: 14000 }  // 88 %  · 1480 h · 62 j · marge +17 j
+          ]
+        },
+        {
+          nom: "GTG 2",
+          type: "GTG",
+          compteur: 12470,
+          consoParJour: 24,
+          hs: false,
+          cycles: [
+            { label: "Mineur",   intervalle: 500,   derniere: 12000 }, // 94 % · 30 h · 1,25 j · marge -1,75 j (critique !)
+            { label: "Majeur",   intervalle: 4000,  derniere: 10200 }, // 57 % · 1730 h · 72 j · marge +58 j
+            { label: "Overhaul", intervalle: 12000, derniere: 1910 }   // 88 % · 1440 h · 60 j · marge +15 j
+          ]
+        },
+        {
+          nom: "LO 1",
+          type: "LO",
+          compteur: 11200,
+          consoParJour: 20,
+          hs: false,
+          cycles: [
+            { label: "Mineur",   intervalle: 500,  derniere: 11100 }, // 20 % · 400 h · 20 j · marge +15 j
+            { label: "Majeur",   intervalle: 1000, derniere: 10600 }, // 60 % · 400 h · 20 j · marge -1 j
+            { label: "Overhaul", intervalle: 2000, derniere: 10000 }  // 60 % · 800 h · 40 j · marge -20 j (barre ROUGE à 60 % !)
+          ]
+        },
+        {
+          nom: "SDMO 1",
+          type: "SDMO",
+          compteur: 4860,
+          consoParJour: 16,
+          hs: false,
+          cycles: [
+            { label: "Mineur",   intervalle: 250,  derniere: 4770 }, // 36 % · 160 h · 10 j · marge +8 j
+            { label: "Majeur",   intervalle: 1000, derniere: 4080 }, // 78 % · 220 h · 13,8 j · marge +3,8 j (imminent)
+            { label: "Overhaul", intervalle: 6000, derniere: 0 }     // 81 % · 1140 h · 71 j · marge +41 j
+          ]
+        },
+        {
+          nom: "LO 2",
+          type: "LO",
+          compteur: 8900,
+          consoParJour: 22,
+          hs: false,
+          cycles: [
+            { label: "Mineur",   intervalle: 500,  derniere: null }, // incomplet (exclu de la sélection)
+            { label: "Majeur",   intervalle: 2000, derniere: 7500 }, // 70 % · 600 h · 27,3 j · marge +6,3 j (imminent)
+            { label: "Overhaul", intervalle: 8000, derniere: 3000 }  // 74 % · 2100 h · 95,5 j · marge +35,5 j
+          ]
+        },
+        {
+          nom: "CENT 2",
+          type: "CENT",
+          compteur: 6810,
+          consoParJour: 18,
+          hs: false,
+          cycles: [
+            { label: "Mineur",   intervalle: 500,  derniere: 6700 }, // 22 % · 390 h · 21,7 j · marge +14,7 j (proche)
+            { label: "Majeur",   intervalle: 2000, derniere: 5500 }, // 66 % · 690 h · 38,3 j · marge +17,3 j
+            { label: "Overhaul", intervalle: 8000, derniere: 1000 }  // 73 % · 2190 h · 122 j · marge +62 j
+          ]
+        },
+        {
+          nom: "COMP 1",
+          type: "COMP",
+          compteur: 9320,
+          consoParJour: 15,
+          hs: false,
+          cycles: [
+            { label: "Mineur",   intervalle: 1000,  derniere: 9200 }, // 12 % · 880 h · 58,7 j · marge +55,7 j
+            { label: "Majeur",   intervalle: 4000,  derniere: 6200 }, // 78 % · 880 h · 58,7 j · marge +44,7 j (nominal)
+            { label: "Overhaul", intervalle: 12000, derniere: 0 }     // 78 % · 2680 h · 179 j · marge +134 j
+          ]
+        },
+        {
+          nom: "SDMO 2",
+          type: "SDMO",
+          compteur: 2150,
+          consoParJour: 10,
+          hs: false,
+          cycles: [
+            { label: "Mineur",   intervalle: 1500, derniere: 2050 }, // 7 %  · 1400 h · 140 j · marge +138 j (> 90 j timeline)
+            { label: "Majeur",   intervalle: 2000, derniere: 1400 }, // 38 % · 1250 h · 125 j · marge +115 j
+            { label: "Overhaul", intervalle: 8000, derniere: 0 }     // 27 % · 5850 h · 585 j · marge +555 j
+          ]
+        },
+        {
+          nom: "CENT 1",
+          type: "CENT",
+          compteur: 5400,
+          consoParJour: 0, // conso inconnue -> badge + tri en fin de liste
+          hs: false,
+          cycles: [
+            { label: "Mineur",   intervalle: 500,  derniere: 5020 }, // 76 %
+            { label: "Majeur",   intervalle: 2000, derniere: 3700 }, // 85 % (repli max %)
+            { label: "Overhaul", intervalle: 6000, derniere: 1000 }  // 73 %
+          ]
+        },
+        {
+          nom: "GTG 4",
+          type: "GTG",
+          compteur: 18200,
+          consoParJour: 24,
+          hs: true,
+          hsRaison: "Attente rotor stator",
+          cycles: [
+            { label: "Mineur",   intervalle: 500,   derniere: 18000 },
+            { label: "Majeur",   intervalle: 4000,  derniere: 16000 },
+            { label: "Overhaul", intervalle: 12000, derniere: 9000 }
+          ]
+        }
+      ];
+
+      /* =========================================================================
+         COUCHE MÉTIER — FONCTIONS PURES (AUCUN ACCÈS DOM)
+         ========================================================================= */
+
+      /**
+       * Résout le délai de préavis (en jours) applicable à un couple (type, cycle).
+       * Si le type ou le cycle n'est pas défini, se replie sur PREAVIS_JOURS.default.
+       */
+      function resoudrePreavis(type, label) {
+        const tableType = PREAVIS_JOURS[type];
+        if (tableType && typeof tableType[label] === 'number') {
+          return tableType[label];
+        }
+        return PREAVIS_JOURS.default[label] ?? 0;
+      }
+
+      /**
+       * Indique si une consommation journalière est valide (> 0).
+       */
+      function hasConsoValide(consoParJour) {
+        return typeof consoParJour === 'number' && Number.isFinite(consoParJour) && consoParJour > 0;
+      }
+
+      /**
+       * Évalue un cycle de maintenance pour un équipement donné.
+       * Marque le cycle `incomplete: true` si `derniere` ou `compteur` est absent.
+       */
+      function evaluerCycle(equip, cycle) {
+        const preavis = resoudrePreavis(equip.type, cycle.label);
+        const compteurManquant = equip.compteur === null || equip.compteur === undefined || !Number.isFinite(equip.compteur);
+        const derniereManquante = cycle.derniere === null || cycle.derniere === undefined || !Number.isFinite(cycle.derniere);
+        const intervalleInvalide = !Number.isFinite(cycle.intervalle) || cycle.intervalle <= 0;
+
+        if (compteurManquant || derniereManquante || intervalleInvalide) {
+          return {
+            label: cycle.label,
+            court: LIBELLE_COURT[cycle.label] || cycle.label.slice(0, 3),
+            intervalle: cycle.intervalle,
+            derniere: cycle.derniere,
+            preavis: preavis,
+            incomplete: true,
+            ecoule: null,
+            restant: null,
+            pct: null,
+            jours: null,
+            marge: null
+          };
+        }
+
+        const ecoule = equip.compteur - cycle.derniere;
+        const restant = cycle.intervalle - ecoule;
+        const pct = (ecoule / cycle.intervalle) * 100;
+        const jours = hasConsoValide(equip.consoParJour) ? restant / equip.consoParJour : null;
+        const marge = jours !== null ? jours - preavis : null;
+
+        return {
+          label: cycle.label,
+          court: LIBELLE_COURT[cycle.label] || cycle.label.slice(0, 3),
+          intervalle: cycle.intervalle,
+          derniere: cycle.derniere,
+          preavis: preavis,
+          incomplete: false,
+          ecoule: ecoule,
+          restant: restant,
+          pct: pct,
+          jours: jours,
+          marge: marge
+        };
+      }
+
+      /**
+       * Sélectionne le cycle critique d'un équipement selon la hiérarchie stricte :
+       *   1. Dépassement franc (pct >= 100)
+       *   2. Marge de préavis la plus faible (négative = préavis dépassé)
+       *   3. Pourcentage le plus élevé (départage ou repli si conso inconnue)
+       * Les cycles incomplets sont exclus.
+       */
+      function cycleCritique(cyclesEvalues) {
+        const valides = cyclesEvalues.filter(function (c) { return !c.incomplete; });
+        if (valides.length === 0) return null;
+
+        return valides.slice().sort(function (a, b) {
+          const aDep = a.pct >= 100 ? 0 : 1;
+          const bDep = b.pct >= 100 ? 0 : 1;
+          if (aDep !== bDep) return aDep - bDep;
+
+          const aMargeConnue = a.marge !== null;
+          const bMargeConnue = b.marge !== null;
+          if (aMargeConnue && bMargeConnue && a.marge !== b.marge) {
+            return a.marge - b.marge;
+          }
+          if (aMargeConnue !== bMargeConnue) {
+            return aMargeConnue ? -1 : 1;
+          }
+
+          return b.pct - a.pct;
+        })[0];
+      }
+
+      /**
+       * Détermine la classe couleur d'une pastille mobile uniquement à partir de son %.
+       * Seuils spécifiés : >= 100 rouge, >= 90 orange, >= 80 jaune, sinon vert.
+       */
+      function couleurPastilleMobile(cycle) {
+        if (cycle.incomplete) return 'gray';
+        if (cycle.pct >= 100) return 'red';
+        if (cycle.pct >= 90) return 'orange';
+        if (cycle.pct >= 80) return 'yellow';
+        return 'green';
+      }
+
+      /**
+       * Détermine l'état global (catégorie et couleur) d'un équipement en se basant
+       * sur le statut HS, puis sur la marge de préavis du cycle critique.
+       */
+      function determinerEtat(equip, crit) {
+        if (equip.hs === true) return 'hs';
+        if (!crit) return 'hs';
+        if (crit.pct >= 100 || (crit.marge !== null && crit.marge < 0)) return 'depasse';
+        if (crit.marge !== null) {
+          if (crit.marge < SEUILS_KPI.margeImminent) return 'imminent';
+          if (crit.marge < SEUILS_KPI.margeProche) return 'proche';
+          return 'nominal';
+        }
+        // Repli visuel si la consommation journalière est inconnue (marge null)
+        if (crit.pct >= 90) return 'imminent';
+        if (crit.pct >= 80) return 'proche';
+        return 'nominal';
+      }
+
+      /**
+       * Formate un nombre de jours restants en échéance relative lisible.
+       * Règles strictes :
+       *   < -1  -> "en retard de N j"
+       *   === -1 -> "en retard de 1 j"
+       *   === 0  -> "aujourd'hui"
+       *   === 1  -> "demain"
+       *   > 1    -> "dans N j"
+       *   null   -> "— (conso inconnue)"
+       */
+      function formatRelatif(jours) {
+        if (jours === null || jours === undefined || !Number.isFinite(jours)) {
+          return '— (conso inconnue)';
+        }
+        const j = Math.round(jours);
+        if (j < -1) return 'en retard de ' + Math.abs(j) + ' j';
+        if (j === -1) return 'en retard de 1 j';
+        if (j === 0) return "aujourd'hui";
+        if (j === 1) return 'demain';
+        return 'dans ' + j + ' j';
+      }
+
+      /**
+       * Formate une valeur horaire avec séparateur fine espace (fr-FR).
+       */
+      function formatHeures(h) {
+        if (h === null || h === undefined || !Number.isFinite(h)) return '—';
+        return Math.round(h).toLocaleString('fr-FR');
+      }
+
+      /**
+       * Formate une marge en jours avec signe explicite (+ / -).
+       */
+      function formatMarge(marge) {
+        if (marge === null || marge === undefined || !Number.isFinite(marge)) return '—';
+        const val = Math.round(marge * 10) / 10;
+        const txt = val.toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+        return (val > 0 ? '+' : '') + txt + ' j';
+      }
+
+      /**
+       * Tronque une chaîne à `max` caractères en ajoutant "…" si nécessaire.
+       */
+      function tronquerTexte(texte, max) {
+        const s = String(texte || '');
+        if (s.length <= max) return s;
+        return s.slice(0, max - 1).trimEnd() + '…';
+      }
+
+      /**
+       * Analyse complète d'un équipement et agrégation de toutes les métriques dérivées.
+       */
+      function analyserEquipement(equip) {
+        const cycles = (equip.cycles || []).map(function (c) { return evaluerCycle(equip, c); });
+        const crit = cycleCritique(cycles);
+        const consoInconnue = !hasConsoValide(equip.consoParJour);
+        const compteurManquant = equip.compteur === null || equip.compteur === undefined || !Number.isFinite(equip.compteur);
+        const cyclesIncompletsCount = cycles.filter(function (c) { return c.incomplete; }).length;
+        const champsManquants = cyclesIncompletsCount + (consoInconnue ? 1 : 0) + (compteurManquant ? 1 : 0);
+        const complet = champsManquants === 0;
+        const etat = determinerEtat(equip, crit);
+        const aDepassementCycle = !equip.hs && cycles.some(function (c) { return !c.incomplete && c.pct >= 100; });
+        const estCritiqueKPI = !equip.hs && (aDepassementCycle || (crit !== null && crit.marge !== null && crit.marge < 0));
+
+        return {
+          raw: equip,
+          nom: equip.nom,
+          type: equip.type,
+          compteur: equip.compteur,
+          consoParJour: equip.consoParJour,
+          hs: equip.hs === true,
+          hsRaison: equip.hsRaison || 'Hors service',
+          cycles: cycles,
+          crit: crit,
+          etat: etat,
+          consoInconnue: consoInconnue,
+          cyclesIncompletsCount: cyclesIncompletsCount,
+          champsManquants: champsManquants,
+          complet: complet,
+          estCritiqueKPI: estCritiqueKPI
+        };
+      }
+
+      /**
+       * Point d'entrée principal de la couche calcul : analyse tout le tableau DATA.
+       */
+      function analyse(data) {
+        return data.map(analyserEquipement);
+      }
+
+      /**
+       * Calcule les 5 KPI cards à partir de l'ensemble du parc (NON filtré).
+       */
+      function calculerKPI(analyses) {
+        const total = analyses.length;
+        const nbHS = analyses.filter(function (a) { return a.hs; }).length;
+        const nbNominal = analyses.filter(function (a) { return a.etat === 'nominal'; }).length;
+        const pctNominal = total > 0 ? Math.round((nbNominal / total) * 100) : 0;
+        const nbCritiques = analyses.filter(function (a) { return a.estCritiqueKPI; }).length;
+
+        // Prochaine échéance : minimum de `jours` parmi TOUS les cycles non-HS et non-null
+        let minJours = null;
+        let nomProchaine = 'Aucune';
+        analyses.forEach(function (a) {
+          if (a.hs) return;
+          a.cycles.forEach(function (c) {
+            if (c.incomplete || c.jours === null) return;
+            if (minJours === null || c.jours < minJours) {
+              minJours = c.jours;
+              nomProchaine = a.nom;
+            }
+          });
+        });
+
+        let prochaineValeur = '—';
+        let prochaineClasse = '';
+        if (minJours !== null) {
+          const j = Math.round(minJours);
+          if (j < 0) {
+            prochaineValeur = 'en retard';
+            prochaineClasse = 'val-red';
+          } else if (j === 0) {
+            prochaineValeur = "aujourd'hui";
+            prochaineClasse = 'val-red';
+          } else if (j === 1) {
+            prochaineValeur = 'demain';
+            prochaineClasse = 'val-orange';
+          } else {
+            prochaineValeur = 'dans ' + j + ' j';
+            if (j < SEUILS_KPI.margeImminent) prochaineClasse = 'val-orange';
+            else if (j < SEUILS_KPI.margeProche) prochaineClasse = 'val-yellow';
+          }
+        }
+
+        const nbComplets = analyses.filter(function (a) { return a.complet; }).length;
+        const pctCompletion = total > 0 ? Math.round((nbComplets / total) * 100) : 0;
+        const totalChampsManquants = analyses.reduce(function (s, a) { return s + a.champsManquants; }, 0);
+
+        return {
+          total: total,
+          nbHS: nbHS,
+          nbNominal: nbNominal,
+          pctNominal: pctNominal,
+          nbCritiques: nbCritiques,
+          prochaineValeur: prochaineValeur,
+          prochaineNom: tronquerTexte(nomProchaine, 18),
+          prochaineNomComplet: nomProchaine,
+          prochaineClasse: prochaineClasse,
+          pctCompletion: pctCompletion,
+          totalChampsManquants: totalChampsManquants,
+          nbIncomplets: total - nbComplets
+        };
+      }
+
+      /**
+       * Retourne la liste ordonnée des types uniques présents dans DATA.
+       */
+      function typesUniques(analyses) {
+        const vus = new Set();
+        const res = [];
+        analyses.forEach(function (a) {
+          if (!vus.has(a.type)) {
+            vus.add(a.type);
+            res.push(a.type);
+          }
+        });
+        return res;
+      }
+
+      /**
+       * Compte le nombre d'équipements par type (sur tout le parc).
+       */
+      function compterParType(analyses) {
+        const comptes = Object.create(null);
+        analyses.forEach(function (a) {
+          comptes[a.type] = (comptes[a.type] || 0) + 1;
+        });
+        return comptes;
+      }
+
+      /**
+       * Compte le nombre d'équipements par état.
+       */
+      function compterParEtat(analyses) {
+        const comptes = Object.create(null);
+        ETATS_META.forEach(function (e) { comptes[e.key] = 0; });
+        analyses.forEach(function (a) {
+          comptes[a.etat] = (comptes[a.etat] || 0) + 1;
+        });
+        return comptes;
+      }
+
+      /**
+       * Applique la combinaison ET logique des filtres :
+       * recherche texte (nom), types, états, et filtre des équipements incomplets.
+       */
+      function filtrerAnalyses(analyses, filtres) {
+        const q = (filtres.recherche || '').trim().toLocaleLowerCase('fr-FR');
+        return analyses.filter(function (a) {
+          if (filtres.types.size > 0 && !filtres.types.has(a.type)) return false;
+          if (filtres.etats.size > 0 && !filtres.etats.has(a.etat)) return false;
+          if (filtres.incompletsUniquement && a.complet) return false;
+          if (q && !a.nom.toLocaleLowerCase('fr-FR').includes(q)) return false;
+          return true;
+        });
+      }
+
+      /**
+       * Comparateur par défaut : marge croissante (les plus critiques en haut).
+       * Les équipements HS ou sans marge (conso inconnue) sont placés en fin de liste,
+       * avec repli sur `%` décroissant pour les consommations inconnues.
+       */
+      function compareParDefaut(a, b) {
+        const groupe = function (x) {
+          if (x.consoInconnue || !x.crit || x.crit.marge === null) return x.hs ? 1 : 2;
+          if (x.hs) return 1;
+          return 0;
+        };
+        const ga = groupe(a);
+        const gb = groupe(b);
+        if (ga !== gb) return ga - gb;
+
+        if (ga === 0) {
+          if (a.crit.marge !== b.crit.marge) return a.crit.marge - b.crit.marge;
+          return b.crit.pct - a.crit.pct;
+        }
+        if (ga === 2) {
+          const ap = a.crit ? a.crit.pct : -1;
+          const bp = b.crit ? b.crit.pct : -1;
+          if (ap !== bp) return bp - ap;
+        }
+        return a.nom.localeCompare(b.nom, 'fr-FR');
+      }
+
+      /**
+       * Trie une copie de la liste filtrée selon la colonne et le sens actifs.
+       * Si `colonne === null`, applique le tri par défaut (marge croissante).
+       */
+      function trierAnalyses(liste, tri) {
+        if (!tri.colonne || !tri.direction) {
+          return liste.slice().sort(compareParDefaut);
+        }
+        const dir = tri.direction === 'desc' ? -1 : 1;
+
+        return liste.slice().sort(function (a, b) {
+          // Les valeurs nulles restent en fin de liste quel que soit le sens
+          const cmpNullable = function (va, vb) {
+            const aNull = va === null || va === undefined;
+            const bNull = vb === null || vb === undefined;
+            if (aNull && bNull) return a.nom.localeCompare(b.nom, 'fr-FR');
+            if (aNull) return 1;
+            if (bNull) return -1;
+            if (va === vb) return a.nom.localeCompare(b.nom, 'fr-FR');
+            return (va < vb ? -1 : 1) * dir;
+          };
+
+          switch (tri.colonne) {
+            case 'nom':
+              return a.nom.localeCompare(b.nom, 'fr-FR') * dir;
+            case 'type':
+              return (a.type.localeCompare(b.type, 'fr-FR') || a.nom.localeCompare(b.nom, 'fr-FR')) * dir;
+            case 'compteur':
+              return cmpNullable(a.compteur, b.compteur);
+            case 'pct':
+              return cmpNullable(a.crit ? a.crit.pct : null, b.crit ? b.crit.pct : null);
+            case 'cycle': {
+              const ca = a.crit ? a.crit.label : null;
+              const cb = b.crit ? b.crit.label : null;
+              if (ca === null && cb === null) return 0;
+              if (ca === null) return 1;
+              if (cb === null) return -1;
+              return ca.localeCompare(cb, 'fr-FR') * dir;
+            }
+            case 'marge':
+              return cmpNullable(
+                a.hs || !a.crit ? null : a.crit.marge,
+                b.hs || !b.crit ? null : b.crit.marge
+              );
+            case 'echeance':
+              return cmpNullable(
+                a.hs || !a.crit ? null : a.crit.jours,
+                b.hs || !b.crit ? null : b.crit.jours
+              );
+            default:
+              return compareParDefaut(a, b);
+          }
+        });
+      }
+
+      /* =========================================================================
+         UTILITAIRES DOM & SVG (SANS INJECTION NON ÉCHAPPÉE)
+         ========================================================================= */
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+
+      function svgEl(tag, attrs, text) {
+        const el = document.createElementNS(SVG_NS, tag);
+        if (attrs) {
+          Object.keys(attrs).forEach(function (k) {
+            el.setAttribute(k, String(attrs[k]));
+          });
+        }
+        if (text !== undefined) el.textContent = String(text);
+        return el;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      /* =========================================================================
+         ÉTAT DE L'INTERFACE
+         ========================================================================= */
+      const ANALYSES = analyse(DATA);
+      const TYPES_DISPO = typesUniques(ANALYSES);
+
+      const state = {
+        recherche: '',
+        types: new Set(),
+        etats: new Set(),
+        incompletsUniquement: false,
+        triColonne: null,   // null = tri par défaut (marge croissante)
+        triDirection: null, // 'asc' | 'desc' | null
+        expandedNom: null   // panneau mobile déplié
+      };
+
+      const dom = {
+        kpiContainer: document.getElementById('kpi-container'),
+        chartHisto: document.getElementById('chart-histogramme'),
+        histoNote: document.getElementById('histo-note'),
+        chartDonut: document.getElementById('chart-donut'),
+        donutNote: document.getElementById('donut-note'),
+        chartTimeline: document.getElementById('chart-timeline'),
+        timelineFooter: document.getElementById('timeline-footer'),
+        searchInput: document.getElementById('search-input'),
+        searchClear: document.getElementById('search-clear'),
+        filterTypes: document.getElementById('filter-types'),
+        filterStates: document.getElementById('filter-states'),
+        btnReset: document.getElementById('btn-reset'),
+        resultCount: document.getElementById('result-count'),
+        tbody: document.getElementById('equip-tbody'),
+        tableEmpty: document.getElementById('table-empty'),
+        sortButtons: Array.prototype.slice.call(document.querySelectorAll('.sort-btn'))
+      };
+
+      /* =========================================================================
+         RENDU DES 5 KPI CARDS (TOTAL DU PARC — NON FILTRÉ)
+         ========================================================================= */
+      function renderKPIs(kpi) {
+        const nominalClass = kpi.pctNominal >= SEUILS_KPI.nominalVert
+          ? 'val-green'
+          : (kpi.pctNominal >= SEUILS_KPI.nominalJaune ? 'val-yellow' : 'val-red');
+        const critiqueClass = kpi.nbCritiques > 0 ? 'val-red' : 'val-green';
+        const completionClass = kpi.pctCompletion >= SEUILS_KPI.completionVert
+          ? 'val-green'
+          : (kpi.pctCompletion >= SEUILS_KPI.completionJaune ? 'val-yellow' : 'val-red');
+
+        const hsText = kpi.nbHS > 0
+          ? 'dont ' + kpi.nbHS + ' hors service'
+          : 'tous en service';
+        const critiqueSub = kpi.nbCritiques > 0
+          ? 'à traiter immédiatement'
+          : 'aucun';
+        const completionSub = kpi.totalChampsManquants > 0
+          ? kpi.totalChampsManquants + ' champ' + (kpi.totalChampsManquants > 1 ? 's' : '') + ' à compléter'
+          : 'aucun champ manquant';
+
+        const activeCls = state.incompletsUniquement ? ' is-active' : '';
+        const hintHtml = state.incompletsUniquement
+          ? ' · <span class="kpi-action-hint">filtre actif</span>'
+          : (kpi.nbIncomplets > 0 ? ' · <span class="kpi-action-hint">filtrer</span>' : '');
+
+        dom.kpiContainer.innerHTML = [
+          '<article class="kpi-card">',
+            '<div class="kpi-top"><span class="kpi-icon" aria-hidden="true">🏭</span><span class="kpi-label">Équipements</span></div>',
+            '<div class="kpi-value">' + kpi.total + '</div>',
+            '<div class="kpi-sub">' + escapeHtml(hsText) + '</div>',
+          '</article>',
+
+          '<article class="kpi-card">',
+            '<div class="kpi-top"><span class="kpi-icon" aria-hidden="true">✅</span><span class="kpi-label">Nominal</span></div>',
+            '<div class="kpi-value ' + nominalClass + '">' + kpi.pctNominal + ' %</div>',
+            '<div class="kpi-sub">' + kpi.nbNominal + ' équipement' + (kpi.nbNominal > 1 ? 's' : '') + ' sur ' + kpi.total + '</div>',
+          '</article>',
+
+          '<article class="kpi-card">',
+            '<div class="kpi-top"><span class="kpi-icon" aria-hidden="true">🔴</span><span class="kpi-label">Critiques</span></div>',
+            '<div class="kpi-value ' + critiqueClass + '">' + kpi.nbCritiques + '</div>',
+            '<div class="kpi-sub">' + escapeHtml(critiqueSub) + '</div>',
+          '</article>',
+
+          '<article class="kpi-card" title="Équipement : ' + escapeHtml(kpi.prochaineNomComplet) + '">',
+            '<div class="kpi-top"><span class="kpi-icon" aria-hidden="true">⏱️</span><span class="kpi-label">Prochaine échéance</span></div>',
+            '<div class="kpi-value ' + kpi.prochaineClasse + '">' + escapeHtml(kpi.prochaineValeur) + '</div>',
+            '<div class="kpi-sub">' + escapeHtml(kpi.prochaineNom) + '</div>',
+          '</article>',
+
+          '<button type="button" id="kpi-completion-btn" class="kpi-card' + activeCls + '" aria-pressed="' + (state.incompletsUniquement ? 'true' : 'false') + '" aria-label="Données complètes : ' + kpi.pctCompletion + ' %. Cliquer pour filtrer les équipements incomplets">',
+            '<div class="kpi-top"><span class="kpi-icon" aria-hidden="true">📋</span><span class="kpi-label">Données complètes</span></div>',
+            '<div class="kpi-value ' + completionClass + '">' + kpi.pctCompletion + ' %</div>',
+            '<div class="kpi-sub">' + escapeHtml(completionSub) + hintHtml + '</div>',
+          '</button>'
+        ].join('');
+
+        const btn = document.getElementById('kpi-completion-btn');
+        if (btn) {
+          btn.addEventListener('click', function () {
+            state.incompletsUniquement = !state.incompletsUniquement;
+            btn.classList.toggle('is-active', state.incompletsUniquement);
+            btn.setAttribute('aria-pressed', state.incompletsUniquement ? 'true' : 'false');
+            mettreAJourVueFiltree();
+            renderKPIs(calculerKPI(ANALYSES));
+            const newBtn = document.getElementById('kpi-completion-btn');
+            if (newBtn) newBtn.focus();
+          });
+        }
+      }
+
+      /* =========================================================================
+         RENDU DU GRAPHIQUE A — HISTOGRAMME DES HEURES RESTANTES (SVG)
+         ========================================================================= */
+      function renderHistogramme(analysesFiltrees) {
+        dom.chartHisto.innerHTML = '';
+
+        const eligibles = analysesFiltrees
+          .filter(function (a) {
+            return !a.hs && a.crit && a.crit.restant !== null && a.complet;
+          })
+          .sort(function (a, b) { return a.crit.restant - b.crit.restant; });
+
+        const top = eligibles.slice(0, SEUILS_KPI.maxBarresHistogramme);
+        dom.histoNote.textContent = eligibles.length > SEUILS_KPI.maxBarresHistogramme
+          ? top.length + ' / ' + eligibles.length + ' affichés'
+          : top.length + ' équipement' + (top.length > 1 ? 's' : '');
+
+        if (top.length === 0) {
+          const p = document.createElement('p');
+          p.className = 'chart-empty';
+          p.textContent = 'Aucun équipement exploitable pour cet histogramme.';
+          dom.chartHisto.appendChild(p);
+          return;
+        }
+
+        const W = 560;
+        const rowH = 26;
+        const padTop = 10;
+        const padBottom = 16;
+        const labelW = 92;
+        const valueW = 74;
+        const barAreaW = W - labelW - valueW - 14;
+        const H = padTop + top.length * rowH + padBottom;
+
+        const minVal = Math.min(0, top[0].crit.restant);
+        const maxVal = Math.max(1, top[top.length - 1].crit.restant);
+        const span = maxVal - minVal;
+        const zeroX = labelW + (Math.abs(minVal) / span) * barAreaW;
+
+        const resumeTop3 = top.slice(0, 3).map(function (a) {
+          return a.nom + ' : ' + Math.round(a.crit.restant) + ' h';
+        }).join(', ');
+
+        const svg = svgEl('svg', {
+          viewBox: '0 0 ' + W + ' ' + H,
+          class: 'chart-svg',
+          role: 'img',
+          'aria-label': 'Histogramme des heures restantes sur le cycle critique. Top 3 : ' + resumeTop3
+        });
+
+        // Ligne de référence à 0 h
+        svg.appendChild(svgEl('line', {
+          x1: zeroX,
+          y1: padTop - 2,
+          x2: zeroX,
+          y2: H - padBottom,
+          stroke: 'var(--border-strong)',
+          'stroke-width': 1,
+          'stroke-dasharray': minVal < 0 ? '3,3' : 'none'
+        }));
+
+        top.forEach(function (a, i) {
+          const y = padTop + i * rowH;
+          const restant = a.crit.restant;
+          const meta = ETAT_MAP[a.etat] || ETAT_MAP.nominal;
+          const isNeg = restant < 0;
+          const rawW = (Math.abs(restant) / span) * barAreaW;
+          const barW = Math.max(3, rawW);
+          const barX = isNeg ? zeroX - barW : zeroX;
+
+          const g = svgEl('g');
+          const titre = a.nom + ' (' + a.crit.label + ') : ' + formatHeures(restant) + ' h restantes · marge ' + formatMarge(a.crit.marge);
+          g.appendChild(svgEl('title', null, titre));
+
+          // Fond de ligne discret
+          g.appendChild(svgEl('rect', {
+            x: labelW,
+            y: y + 4,
+            width: barAreaW,
+            height: 15,
+            rx: 4,
+            fill: 'var(--track-bg)',
+            opacity: 0.55
+          }));
+
+          // Barre proportionnelle colorée selon l'état du cycle critique
+          g.appendChild(svgEl('rect', {
+            x: barX,
+            y: y + 4,
+            width: barW,
+            height: 15,
+            rx: 4,
+            fill: meta.colorVar
+          }));
+
+          // Nom équipement tronqué à 10 car + …
+          g.appendChild(svgEl('text', {
+            x: labelW - 10,
+            y: y + 15.5,
+            'text-anchor': 'end',
+            'font-size': 12,
+            'font-weight': 600,
+            fill: 'var(--text-secondary)'
+          }, tronquerTexte(a.nom, 10)));
+
+          // Valeur numérique à droite
+          const valText = (restant < 0 ? '-' : '') + formatHeures(Math.abs(restant)) + ' h';
+          g.appendChild(svgEl('text', {
+            x: W - 6,
+            y: y + 15.5,
+            'text-anchor': 'end',
+            'font-size': 12,
+            'font-weight': 600,
+            fill: restant < 0 ? 'var(--red)' : 'var(--text)'
+          }, valText));
+
+          svg.appendChild(g);
+        });
+
+        // Annotation discrète 0 h si dépassement présent
+        if (minVal < 0) {
+          svg.appendChild(svgEl('text', {
+            x: zeroX,
+            y: H - 2,
+            'text-anchor': 'middle',
+            'font-size': 10,
+            fill: 'var(--text-muted)'
+          }, '0 h'));
+        }
+
+        dom.chartHisto.appendChild(svg);
+      }
+
+      /* =========================================================================
+         RENDU DU GRAPHIQUE B — TIMELINE 90 JOURS (MARQUEURS UNIQUEMENT, SVG)
+         ========================================================================= */
+      function renderTimeline(analysesFiltrees) {
+        dom.chartTimeline.innerHTML = '';
+        dom.timelineFooter.textContent = '';
+
+        const horizon = SEUILS_KPI.horizonTimelineJours;
+        const tous = analysesFiltrees
+          .filter(function (a) { return !a.hs && a.crit && a.crit.jours !== null; })
+          .sort(function (a, b) { return a.crit.jours - b.crit.jours; });
+
+        const dansHorizon = tous.filter(function (a) { return a.crit.jours <= horizon; });
+        const auDela = tous.length - dansHorizon.length;
+        const visibles = dansHorizon.slice(0, SEUILS_KPI.maxLignesTimeline);
+
+        if (auDela > 0) {
+          dom.timelineFooter.textContent = '+ ' + auDela + ' autre' + (auDela > 1 ? 's' : '') + ' au-delà de ' + horizon + ' j';
+        }
+
+        if (visibles.length === 0) {
+          const p = document.createElement('p');
+          p.className = 'chart-empty';
+          p.textContent = tous.length === 0
+            ? 'Aucune échéance datée pour la sélection actuelle.'
+            : 'Aucune échéance dans les ' + horizon + ' prochains jours.';
+          dom.chartTimeline.appendChild(p);
+          return;
+        }
+
+        const W = 980;
+        const padTop = 26;
+        const padBottom = 30;
+        const labelW = 148;
+        const overflowW = 62;
+        const padRight = 24;
+        const plotX = labelW + overflowW;
+        const plotW = W - plotX - padRight;
+        const rowH = Math.max(24, Math.min(34, Math.floor(270 / visibles.length)));
+        const plotH = visibles.length * rowH;
+        const H = padTop + plotH + padBottom;
+
+        const xForDay = function (j) { return plotX + (j / horizon) * plotW; };
+
+        const svg = svgEl('svg', {
+          viewBox: '0 0 ' + W + ' ' + H,
+          class: 'chart-svg',
+          role: 'img',
+          'aria-label': 'Timeline des prochaines échéances sur ' + horizon + ' jours pour ' + visibles.length + ' équipements. Les dépassements sont affichés à gauche avec un chevron.'
+        });
+
+        // Zone rouge 0 à 7 jours
+        svg.appendChild(svgEl('rect', {
+          x: xForDay(0),
+          y: padTop,
+          width: xForDay(7) - xForDay(0),
+          height: plotH,
+          fill: 'var(--red-zone)'
+        }));
+
+        // Zone orange 7 à 30 jours
+        svg.appendChild(svgEl('rect', {
+          x: xForDay(7),
+          y: padTop,
+          width: xForDay(30) - xForDay(7),
+          height: plotH,
+          fill: 'var(--orange-zone)'
+        }));
+
+        // Grille verticale tous les 15 jours (0, 15, 30, 45, 60, 75, 90)
+        for (let j = 0; j <= horizon; j += 15) {
+          const x = xForDay(j);
+          svg.appendChild(svgEl('line', {
+            x1: x,
+            y1: padTop,
+            x2: x,
+            y2: padTop + plotH,
+            stroke: j === 0 ? 'var(--today-line)' : 'var(--grid-line)',
+            'stroke-width': j === 0 ? 1.8 : 1,
+            'stroke-dasharray': j === 0 ? 'none' : '3,3'
+          }));
+
+          svg.appendChild(svgEl('text', {
+            x: x,
+            y: padTop + plotH + 18,
+            'text-anchor': 'middle',
+            'font-size': 11,
+            'font-weight': j === 0 ? 700 : 500,
+            fill: j === 0 ? 'var(--text)' : 'var(--text-muted)'
+          }, j === 0 ? '0 j' : j + ' j'));
+        }
+
+        // Étiquette "Aujourd'hui" au-dessus de x = 0
+        svg.appendChild(svgEl('text', {
+          x: xForDay(0),
+          y: padTop - 9,
+          'text-anchor': 'middle',
+          'font-size': 11,
+          'font-weight': 600,
+          fill: 'var(--text)'
+        }, "Aujourd'hui"));
+
+        // Lignes d'équipements avec MARQUEURS (aucune barre horizontale)
+        visibles.forEach(function (a, i) {
+          const cy = padTop + i * rowH + rowH / 2;
+          const j = a.crit.jours;
+          const meta = ETAT_MAP[a.etat] || ETAT_MAP.nominal;
+
+          // Repère horizontal fin pour guider l'œil du nom au point
+          svg.appendChild(svgEl('line', {
+            x1: labelW,
+            y1: cy,
+            x2: plotX + plotW,
+            y2: cy,
+            stroke: 'var(--grid-line)',
+            'stroke-width': 0.8
+          }));
+
+          // Libellé gauche : "Nom · Cycle court"
+          svg.appendChild(svgEl('text', {
+            x: labelW - 10,
+            y: cy + 4,
+            'text-anchor': 'end',
+            'font-size': 12,
+            'font-weight': 600,
+            fill: 'var(--text-secondary)'
+          }, tronquerTexte(a.nom, 11) + ' · ' + a.crit.court));
+
+          const g = svgEl('g');
+          const tooltipTxt = a.nom + ' · ' + a.crit.label + ' — ' + formatRelatif(j) + ' (marge : ' + formatMarge(a.crit.marge) + ')';
+          g.appendChild(svgEl('title', null, tooltipTxt));
+
+          if (j < 0) {
+            // Dépassement affiché hors cadre à gauche avec chevron ◀ et valeur "-N j"
+            const jArr = Math.round(j);
+            const labelRet = (jArr === 0 ? '-1 j' : jArr + ' j');
+            const chevronX = plotX - 10;
+            g.appendChild(svgEl('polygon', {
+              points: (chevronX - 6) + ',' + cy + ' ' + (chevronX + 2) + ',' + (cy - 5) + ' ' + (chevronX + 2) + ',' + (cy + 5),
+              fill: 'var(--red-fill)'
+            }));
+            g.appendChild(svgEl('text', {
+              x: chevronX - 10,
+              y: cy + 4,
+              'text-anchor': 'end',
+              'font-size': 11,
+              'font-weight': 700,
+              fill: 'var(--red)'
+            }, labelRet));
+          } else {
+            // Marqueur losange/cercle taille 8px (pas de barre horizontale)
+            const cx = xForDay(j);
+            g.appendChild(svgEl('circle', {
+              cx: cx,
+              cy: cy,
+              r: 5.5,
+              fill: meta.colorVar,
+              stroke: 'var(--surface)',
+              'stroke-width': 1.5
+            }));
+          }
+
+          svg.appendChild(g);
+        });
+
+        dom.chartTimeline.appendChild(svg);
+      }
+
+      /* =========================================================================
+         RENDU DU GRAPHIQUE C — DONUT DE RÉPARTITION PAR ÉTAT (SVG)
+         ========================================================================= */
+      function renderDonut(analysesFiltrees) {
+        dom.chartDonut.innerHTML = '';
+
+        const total = analysesFiltrees.length;
+        dom.donutNote.textContent = total + ' équipement' + (total > 1 ? 's' : '');
+
+        if (total === 0) {
+          const p = document.createElement('p');
+          p.className = 'chart-empty';
+          p.textContent = 'Aucune donnée à répartir.';
+          dom.chartDonut.appendChild(p);
+          return;
+        }
+
+        const comptes = compterParEtat(analysesFiltrees);
+        // Ordre d'affichage cohérent : Nominal / Proche / Imminent / Dépassé / HS
+        const ordre = ['nominal', 'proche', 'imminent', 'depasse', 'hs'];
+        const tranches = ordre
+          .map(function (key) {
+            const meta = ETAT_MAP[key];
+            const n = comptes[key] || 0;
+            return { key: key, label: meta.donutLabel, color: meta.colorVar, count: n, pct: (n / total) * 100 };
+          })
+          .filter(function (t) { return t.count > 0; });
+
+        const layout = document.createElement('div');
+        layout.className = 'donut-layout';
+
+        const svgWrap = document.createElement('div');
+        svgWrap.className = 'donut-svg-wrap';
+
+        const tooltip = document.createElement('div');
+        tooltip.className = 'donut-tooltip';
+        tooltip.setAttribute('aria-hidden', 'true');
+
+        const size = 200;
+        const cx = 100;
+        const cy = 100;
+        const r = 72;
+        const baseStroke = 24;
+        const hoverStroke = 30;
+        const circ = 2 * Math.PI * r;
+
+        const resumeAria = tranches.map(function (t) {
+          return t.label + ' : ' + t.count + ' (' + Math.round(t.pct) + ' %)';
+        }).join(', ');
+
+        const svg = svgEl('svg', {
+          viewBox: '0 0 ' + size + ' ' + size,
+          width: 184,
+          height: 184,
+          role: 'img',
+          'aria-label': 'Répartition par état sur ' + total + ' équipements. ' + resumeAria
+        });
+
+        // Piste neutre discrète
+        svg.appendChild(svgEl('circle', {
+          cx: cx,
+          cy: cy,
+          r: r,
+          fill: 'none',
+          stroke: 'var(--track-bg)',
+          'stroke-width': baseStroke
+        }));
+
+        // Tranches horaire en partant de -90° (haut)
+        let offset = 0;
+        tranches.forEach(function (t) {
+          const segLen = (t.count / total) * circ;
+          const pctArr = Math.round(t.pct);
+          const msg = t.label + ' : ' + t.count + ' (' + pctArr + ' %)';
+
+          const circle = svgEl('circle', {
+            cx: cx,
+            cy: cy,
+            r: r,
+            fill: 'none',
+            stroke: t.color,
+            'stroke-width': baseStroke,
+            'stroke-dasharray': segLen + ' ' + circ,
+            'stroke-dashoffset': -offset,
+            transform: 'rotate(-90 ' + cx + ' ' + cy + ')',
+            class: 'donut-segment',
+            tabindex: 0,
+            'aria-label': msg
+          });
+          circle.appendChild(svgEl('title', null, msg));
+
+          const showTip = function () {
+            circle.setAttribute('stroke-width', String(hoverStroke));
+            tooltip.textContent = msg;
+            tooltip.classList.add('is-visible');
+          };
+          const hideTip = function () {
+            circle.setAttribute('stroke-width', String(baseStroke));
+            tooltip.classList.remove('is-visible');
+          };
+          circle.addEventListener('mouseenter', showTip);
+          circle.addEventListener('mouseleave', hideTip);
+          circle.addEventListener('focus', showTip);
+          circle.addEventListener('blur', hideTip);
+
+          svg.appendChild(circle);
+          offset += segLen;
+        });
+
+        // Total centré dans l'anneau
+        svg.appendChild(svgEl('text', {
+          x: cx,
+          y: cy - 2,
+          'text-anchor': 'middle',
+          'font-size': 30,
+          'font-weight': 700,
+          fill: 'var(--text)'
+        }, String(total)));
+
+        svg.appendChild(svgEl('text', {
+          x: cx,
+          y: cy + 18,
+          'text-anchor': 'middle',
+          'font-size': 12,
+          fill: 'var(--text-muted)'
+        }, total > 1 ? 'équipements' : 'équipement'));
+
+        svgWrap.appendChild(svg);
+        svgWrap.appendChild(tooltip);
+
+        const legend = document.createElement('ul');
+        legend.className = 'donut-legend';
+        tranches.forEach(function (t) {
+          const li = document.createElement('li');
+          li.className = 'donut-legend-item';
+          li.innerHTML =
+            '<span class="donut-legend-label">' +
+              '<span class="legend-swatch" style="background:' + t.color + '" aria-hidden="true"></span>' +
+              escapeHtml(t.label) +
+            '</span>' +
+            '<span class="donut-legend-val">' + t.count + ' (' + Math.round(t.pct) + ' %)</span>';
+          legend.appendChild(li);
+        });
+
+        layout.appendChild(svgWrap);
+        layout.appendChild(legend);
+        dom.chartDonut.appendChild(layout);
+      }
+
+      /* =========================================================================
+         RENDU DE LA BARRE DE FILTRES (TYPES DYNAMIQUES + ÉTATS)
+         ========================================================================= */
+      function initFilterButtons() {
+        const comptesType = compterParType(ANALYSES);
+        const comptesEtat = compterParEtat(ANALYSES);
+
+        // Types dynamiques générés depuis DATA
+        dom.filterTypes.innerHTML = '<span class="filter-group-label">Type</span>';
+        TYPES_DISPO.forEach(function (t) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'filter-btn';
+          btn.dataset.type = t;
+          btn.setAttribute('aria-pressed', 'false');
+          btn.textContent = t + ' (' + (comptesType[t] || 0) + ')';
+          btn.addEventListener('click', function () {
+            if (state.types.has(t)) state.types.delete(t);
+            else state.types.add(t);
+            mettreAJourVueFiltree();
+          });
+          dom.filterTypes.appendChild(btn);
+        });
+
+        // États
+        dom.filterStates.innerHTML = '<span class="filter-group-label">État</span>';
+        ETATS_META.forEach(function (e) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'filter-btn';
+          btn.dataset.state = e.key;
+          btn.setAttribute('aria-pressed', 'false');
+          btn.textContent = e.icon + ' ' + e.label + ' (' + (comptesEtat[e.key] || 0) + ')';
+          btn.addEventListener('click', function () {
+            if (state.etats.has(e.key)) state.etats.delete(e.key);
+            else state.etats.add(e.key);
+            mettreAJourVueFiltree();
+          });
+          dom.filterStates.appendChild(btn);
+        });
+      }
+
+      function syncFilterUI(nbAffiches) {
+        Array.prototype.forEach.call(dom.filterTypes.querySelectorAll('.filter-btn'), function (btn) {
+          const active = state.types.has(btn.dataset.type);
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        Array.prototype.forEach.call(dom.filterStates.querySelectorAll('.filter-btn'), function (btn) {
+          const active = state.etats.has(btn.dataset.state);
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        dom.searchClear.classList.toggle('hidden', state.recherche.length === 0);
+
+        const filtreActif =
+          state.recherche.trim().length > 0 ||
+          state.types.size > 0 ||
+          state.etats.size > 0 ||
+          state.incompletsUniquement;
+
+        dom.btnReset.classList.toggle('hidden', !filtreActif);
+        dom.resultCount.textContent =
+          nbAffiches + ' équipement' + (nbAffiches > 1 ? 's' : '') +
+          ' affiché' + (nbAffiches > 1 ? 's' : '') +
+          ' sur ' + ANALYSES.length;
+      }
+
+      function syncSortHeaders() {
+        dom.sortButtons.forEach(function (btn) {
+          const col = btn.dataset.sort;
+          const th = btn.closest('th');
+          const arrow = btn.querySelector('.sort-arrow');
+          const isDefaultMarge = !state.triColonne && col === 'marge';
+          const isActive = state.triColonne === col || isDefaultMarge;
+
+          btn.classList.toggle('is-sorted', isActive);
+          if (state.triColonne === col) {
+            arrow.textContent = state.triDirection === 'desc' ? '▼' : '▲';
+            if (th) th.setAttribute('aria-sort', state.triDirection === 'desc' ? 'descending' : 'ascending');
+          } else if (isDefaultMarge) {
+            arrow.textContent = '▲';
+            if (th) th.setAttribute('aria-sort', 'ascending');
+          } else {
+            arrow.textContent = '';
+            if (th) th.setAttribute('aria-sort', 'none');
+          }
+        });
+      }
+
+      /* =========================================================================
+         RENDU DU TABLEAU, DES BARRES UNIQUES, PASTILLES MOBILES & TOOLTIPS
+         ========================================================================= */
+      function buildTooltipHTML(a) {
+        const rows = a.cycles.map(function (c) {
+          const isCrit = a.crit && c.label === a.crit.label && !a.hs;
+          if (c.incomplete) {
+            return (
+              '<div class="tooltip-cycle">' +
+                '<span class="tooltip-cycle-name">' + escapeHtml(c.label) + '</span>' +
+                '<span class="tooltip-incomplete">Donnée manquante (dernière maintenance absente) · préavis ' + c.preavis + ' j</span>' +
+              '</div>'
+            );
+          }
+          const pctArr = Math.round(c.pct);
+          const pctClamp = Math.max(0, Math.min(100, c.pct));
+          const colCycle = c.pct >= 100 || (c.marge !== null && c.marge < 0)
+            ? 'fill-red'
+            : (c.marge !== null
+              ? (c.marge < SEUILS_KPI.margeImminent ? 'fill-orange' : (c.marge < SEUILS_KPI.margeProche ? 'fill-yellow' : 'fill-green'))
+              : (c.pct >= 90 ? 'fill-orange' : (c.pct >= 80 ? 'fill-yellow' : 'fill-green')));
+          const margeCls = c.marge !== null && c.marge < 0 ? 'val-red' : '';
+          const joursTxt = c.jours === null ? '—' : formatRelatif(c.jours);
+          const restantTxt = (c.restant < 0 ? '-' : '') + formatHeures(Math.abs(c.restant)) + ' h';
+
+          return (
+            '<div class="tooltip-cycle' + (isCrit ? ' is-crit' : '') + '">' +
+              '<span class="tooltip-cycle-name">' + escapeHtml(c.label) + (isCrit ? ' *' : '') + '</span>' +
+              '<span class="mini-track" aria-hidden="true"><span class="mini-fill ' + colCycle + '" style="display:block;width:' + pctClamp + '%"></span></span>' +
+              '<span class="tooltip-num">' + pctArr + ' %</span>' +
+              '<span class="tooltip-num">' + escapeHtml(restantTxt) + '</span>' +
+              '<span class="tooltip-margin ' + margeCls + '">' + escapeHtml(formatMarge(c.marge)) + '</span>' +
+              '<span class="tooltip-num tooltip-detail-extra">' + escapeHtml(joursTxt) + ' · préavis ' + c.preavis + ' j</span>' +
+            '</div>'
+          );
+        }).join('');
+
+        const critLabel = a.crit ? a.crit.label : 'Aucun cycle exploitable';
+        const critMarge = a.crit && a.crit.marge !== null ? formatMarge(a.crit.marge) : '—';
+        const compteurTxt = a.compteur !== null && a.compteur !== undefined
+          ? formatHeures(a.compteur) + ' h'
+          : '—';
+
+        return (
+          '<div class="cycle-tooltip" role="tooltip">' +
+            '<div class="tooltip-title">' +
+              '<span>Détail des 3 cycles — ' + escapeHtml(a.nom) + '</span>' +
+              '<span>préavis ' + escapeHtml(a.type) + '</span>' +
+            '</div>' +
+            '<div class="tooltip-grid">' + rows + '</div>' +
+            '<div class="tooltip-footer">' +
+              '<span>Cycle critique : <strong>' + escapeHtml(critLabel) + '</strong></span>' +
+              '<span>Marge : <strong class="' + (a.crit && a.crit.marge !== null && a.crit.marge < 0 ? 'val-red' : '') + '">' + escapeHtml(critMarge) + '</strong></span>' +
+              '<span>Compteur actuel : <strong>' + escapeHtml(compteurTxt) + '</strong></span>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      function renderTable(listeTriee) {
+        dom.tbody.innerHTML = '';
+        dom.tableEmpty.classList.toggle('hidden', listeTriee.length > 0);
+        if (listeTriee.length === 0) return;
+
+        const frag = document.createDocumentFragment();
+        const totalRows = listeTriee.length;
+
+        listeTriee.forEach(function (a, index) {
+          const meta = ETAT_MAP[a.etat] || ETAT_MAP.nominal;
+          const tr = document.createElement('tr');
+          tr.className = 'equip-row' +
+            (a.hs ? ' is-hs' : '') +
+            (totalRows > 2 && index >= totalRows - 2 ? ' tooltip-above' : '') +
+            (state.expandedNom === a.nom ? ' is-expanded' : '');
+          tr.tabIndex = 0;
+          tr.dataset.nom = a.nom;
+          tr.setAttribute('aria-expanded', state.expandedNom === a.nom ? 'true' : 'false');
+
+          // Badges discrets sous le nom (conso inconnue / cycle incomplet)
+          const subBadges = [];
+          if (!a.hs && a.consoInconnue) {
+            subBadges.push('<span class="warn-inline">⚠ conso inconnue</span>');
+          }
+          if (a.cyclesIncompletsCount > 0) {
+            subBadges.push('<span class="incomplete-inline">Donnée incomplète (' + a.cyclesIncompletsCount + ' cycle' + (a.cyclesIncompletsCount > 1 ? 's' : '') + ')</span>');
+          }
+
+          const pctTxt = a.crit ? Math.round(a.crit.pct) + ' %' : '—';
+          const pctClamp = a.crit ? Math.max(0, Math.min(100, a.crit.pct)) : 0;
+          const cycleCourt = a.crit ? a.crit.court : '—';
+          const cycleComplet = a.crit ? a.crit.label : '—';
+          const margeTxt = a.hs || !a.crit ? '—' : formatMarge(a.crit.marge);
+          const margeCls = !a.hs && a.crit && a.crit.marge !== null && a.crit.marge < 0
+            ? 'val-red'
+            : (!a.hs && a.crit && a.crit.marge !== null && a.crit.marge < SEUILS_KPI.margeImminent ? 'val-orange' : '');
+          const etaTxt = a.hs || !a.crit ? '—' : formatRelatif(a.crit.jours);
+
+          // Étiquette à droite de la barre
+          const labelBarre = a.hs
+            ? '⚫ ' + a.hsRaison
+            : (a.crit
+              ? meta.icon + ' ' + Math.round(a.crit.pct) + ' % · ' + cycleCourt + ' · ' + etaTxt
+              : '— données insuffisantes');
+
+          const ariaBarre = a.hs
+            ? a.nom + ' : hors service (' + a.hsRaison + ')'
+            : (a.crit
+              ? a.nom + ' : état ' + meta.label + ', cycle critique ' + cycleComplet + ' à ' + Math.round(a.crit.pct) + ' %, ' + etaTxt + ', marge ' + margeTxt
+              : a.nom + ' : données insuffisantes');
+
+          // 3 pastilles mobiles (colorées selon leur propre %)
+          const pastillesHtml = a.cycles.map(function (c) {
+            const cColor = a.hs ? 'gray' : couleurPastilleMobile(c);
+            const cTxt = c.incomplete ? '?' : Math.round(c.pct) + '%';
+            return (
+              '<div class="cycle-pill-item">' +
+                '<span class="cycle-pill fill-' + cColor + '">' + escapeHtml(cTxt) + '</span>' +
+                '<span class="cycle-pill-label">' + escapeHtml(c.court) + '</span>' +
+              '</div>'
+            );
+          }).join('');
+
+          const expandedHint = state.expandedNom === a.nom ? 'Masquer ▲' : 'Détails ▼';
+
+          tr.innerHTML = [
+            '<td class="col-name">',
+              '<div>',
+                '<div class="equip-name">' + escapeHtml(a.nom) + '</div>',
+                (subBadges.length > 0 ? '<div class="equip-sub-badges">' + subBadges.join('') + '</div>' : ''),
+              '</div>',
+            '</td>',
+            '<td class="col-type col-hide-md"><span class="equip-type">' + escapeHtml(a.type) + '</span></td>',
+            '<td class="num col-hide-md">' + (a.compteur !== null && a.compteur !== undefined ? formatHeures(a.compteur) + ' h' : '—') + '</td>',
+            '<td class="cell-cycle col-hide-sm">' + escapeHtml(a.hs ? '—' : cycleCourt) + '</td>',
+            '<td class="num col-hide-sm">' + escapeHtml(a.hs ? '—' : pctTxt) + '</td>',
+            '<td class="num cell-margin col-hide-sm ' + margeCls + '">' + escapeHtml(margeTxt) + '</td>',
+            '<td class="cell-eta col-hide-md">' + escapeHtml(etaTxt) + '</td>',
+            '<td class="col-progress cell-tooltip-anchor">',
+              '<div class="progress-desktop">',
+                '<div class="bar-track" role="progressbar" aria-label="' + escapeHtml(ariaBarre) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(pctClamp) + '">',
+                  '<div class="bar-fill fill-' + meta.cls + '" style="width:' + pctClamp + '%"></div>',
+                '</div>',
+                '<span class="bar-label ' + (a.hs ? 'bar-label-hs' : 'val-' + meta.cls) + '">' + escapeHtml(labelBarre) + '</span>',
+              '</div>',
+              '<div class="progress-mobile">',
+                '<div class="pills-row">' + pastillesHtml + '</div>',
+                '<div class="mobile-summary-row">',
+                  '<span class="' + (a.hs ? 'bar-label-hs' : 'val-' + meta.cls) + '">' + escapeHtml(labelBarre) + '</span>',
+                  '<span class="mobile-expand-hint">' + expandedHint + '</span>',
+                '</div>',
+              '</div>',
+              buildTooltipHTML(a),
+            '</td>'
+          ].join('');
+
+          // Tap mobile / Entrée clavier pour déplier le panneau de cycles
+          const toggleMobilePanel = function () {
+            if (window.innerWidth > 640) return;
+            const willExpand = state.expandedNom !== a.nom;
+            state.expandedNom = willExpand ? a.nom : null;
+            Array.prototype.forEach.call(dom.tbody.querySelectorAll('.equip-row'), function (r) {
+              const exp = r.dataset.nom === state.expandedNom;
+              r.classList.toggle('is-expanded', exp);
+              r.setAttribute('aria-expanded', exp ? 'true' : 'false');
+              const hint = r.querySelector('.mobile-expand-hint');
+              if (hint) hint.textContent = exp ? 'Masquer ▲' : 'Détails ▼';
+            });
+          };
+
+          tr.addEventListener('click', toggleMobilePanel);
+          tr.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape') {
+              if (state.expandedNom === a.nom) {
+                state.expandedNom = null;
+                tr.classList.remove('is-expanded');
+                tr.setAttribute('aria-expanded', 'false');
+              }
+              tr.blur();
+            } else if ((ev.key === 'Enter' || ev.key === ' ') && window.innerWidth <= 640) {
+              ev.preventDefault();
+              toggleMobilePanel();
+            }
+          });
+
+          frag.appendChild(tr);
+        });
+
+        dom.tbody.appendChild(frag);
+      }
+
+      /* =========================================================================
+         MISE À JOUR CIBLÉE (LISTE + GRAPHIQUES + FILTRES)
+         Les KPI cards restent sur le total non filtré.
+         ========================================================================= */
+      function mettreAJourVueFiltree() {
+        const filtres = filtrerAnalyses(ANALYSES, state);
+        const tries = trierAnalyses(filtres, {
+          colonne: state.triColonne,
+          direction: state.triDirection
+        });
+
+        syncFilterUI(filtres.length);
+        syncSortHeaders();
+        renderHistogramme(filtres);
+        renderTimeline(filtres);
+        renderDonut(filtres);
+        renderTable(tries);
+      }
+
+      /* =========================================================================
+         ÉVÉNEMENTS (DEBOUNCE RECHERCHE, RESET, TRI 3 ÉTATS)
+         ========================================================================= */
+      let searchTimer = null;
+      dom.searchInput.addEventListener('input', function (ev) {
+        const val = ev.target.value;
+        dom.searchClear.classList.toggle('hidden', val.length === 0);
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(function () {
+          state.recherche = val;
+          mettreAJourVueFiltree();
+        }, 200);
+      });
+
+      dom.searchClear.addEventListener('click', function () {
+        window.clearTimeout(searchTimer);
+        dom.searchInput.value = '';
+        state.recherche = '';
+        mettreAJourVueFiltree();
+        dom.searchInput.focus();
+      });
+
+      dom.btnReset.addEventListener('click', function () {
+        window.clearTimeout(searchTimer);
+        state.recherche = '';
+        state.types.clear();
+        state.etats.clear();
+        const hadIncomplets = state.incompletsUniquement;
+        state.incompletsUniquement = false;
+        dom.searchInput.value = '';
+        if (hadIncomplets) renderKPIs(calculerKPI(ANALYSES));
+        mettreAJourVueFiltree();
+      });
+
+      dom.sortButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const col = btn.dataset.sort;
+          if (state.triColonne !== col) {
+            // Clic 1 : croissant
+            state.triColonne = col;
+            state.triDirection = 'asc';
+          } else if (state.triDirection === 'asc') {
+            // Clic 2 : décroissant
+            state.triDirection = 'desc';
+          } else {
+            // Clic 3 : retour au tri par défaut (marge croissante)
+            state.triColonne = null;
+            state.triDirection = null;
+          }
+          // Ne réinitialise jamais les filtres lors du tri
+          mettreAJourVueFiltree();
+        });
+      });
+
+      /* =========================================================================
+         INITIALISATION
+         ========================================================================= */
+      renderKPIs(calculerKPI(ANALYSES));
+      initFilterButtons();
+      mettreAJourVueFiltree();
+    })();
+  </script>
+</body>
+</html>

@@ -22,7 +22,7 @@ export type MilestoneUrgency =
   | 'NO_COUNTER';
 
 export const URGENCY_LABELS: Record<MilestoneUrgency, string> = {
-  OVERDUE: 'Dépassé / Urgent',
+  OVERDUE: 'Dépassé',
   IMMINENT: 'Imminent (< 500 h)',
   APPROACHING: 'Proche (< 1 000 h)',
   SOON: 'Proche (< 1 000 h)',
@@ -43,12 +43,76 @@ export const URGENCY_FILTER_OPTIONS: readonly MilestoneUrgency[] = [
   'OK',
 ];
 
-/** Rang de priorité pour la section "Équipements prioritaires" : 1. Dépassé, 2. Imminent, 3. Hors service. */
+/**
+ * Rang de priorité décroissante (0 = plus critique) :
+ * Dépassé (0) > Imminent (1) > Hors service (2) > Révision (3) > Proche (4) > Nominal (5) > Sans compteur (6).
+ */
 export function getUrgencyPriorityRank(urgency: MilestoneUrgency): number {
   if (urgency === 'OVERDUE') return 0;
   if (urgency === 'IMMINENT') return 1;
   if (urgency === 'OUT_OF_SERVICE') return 2;
-  return 3;
+  if (urgency === 'REVISION') return 3;
+  if (urgency === 'SOON' || urgency === 'APPROACHING') return 4;
+  if (urgency === 'OK' || urgency === 'NORMAL') return 5;
+  return 6;
+}
+
+/**
+ * Tri par criticité décroissante :
+ * 1. Rang d'urgence (OVERDUE en premier)
+ * 2. À urgence égale, heures restantes croissantes (-6 496 h avant -742 h, 49 h avant 311 h)
+ * 3. Tie-breaker alphabétique naturel sur le code équipement
+ */
+export function compareMilestonesByCriticality(
+  a: Pick<EquipmentMilestone, 'urgency' | 'remainingHours' | 'code'>,
+  b: Pick<EquipmentMilestone, 'urgency' | 'remainingHours' | 'code'>
+): number {
+  const rankDiff = getUrgencyPriorityRank(a.urgency) - getUrgencyPriorityRank(b.urgency);
+  if (rankDiff !== 0) return rankDiff;
+  if (a.urgency !== 'OUT_OF_SERVICE' && a.urgency !== 'NO_COUNTER') {
+    const hoursDiff = a.remainingHours - b.remainingHours;
+    if (Math.abs(hoursDiff) > 0.001) return hoursDiff;
+  }
+  return a.code.localeCompare(b.code, 'fr', { numeric: true });
+}
+
+export interface CriticalitySummary {
+  criticalCount: number;
+  imminentCount: number;
+  soonCount: number;
+  outOfServiceCount: number;
+  revisionCount: number;
+  nominalCount: number;
+}
+
+/** Compte les équipements par niveau de criticité pour les badges de synthèse. */
+export function computeCriticalitySummary(
+  milestones: Pick<EquipmentMilestone, 'urgency'>[]
+): CriticalitySummary {
+  let criticalCount = 0;
+  let imminentCount = 0;
+  let soonCount = 0;
+  let outOfServiceCount = 0;
+  let revisionCount = 0;
+  let nominalCount = 0;
+
+  for (const m of milestones) {
+    if (m.urgency === 'OVERDUE') criticalCount += 1;
+    else if (m.urgency === 'IMMINENT') imminentCount += 1;
+    else if (m.urgency === 'SOON' || m.urgency === 'APPROACHING') soonCount += 1;
+    else if (m.urgency === 'OUT_OF_SERVICE') outOfServiceCount += 1;
+    else if (m.urgency === 'REVISION') revisionCount += 1;
+    else if (m.urgency === 'OK' || m.urgency === 'NORMAL') nominalCount += 1;
+  }
+
+  return {
+    criticalCount,
+    imminentCount,
+    soonCount,
+    outOfServiceCount,
+    revisionCount,
+    nominalCount,
+  };
 }
 
 export interface EquipmentMilestone {
@@ -192,11 +256,45 @@ export function formatTooltipText(
   return extraNote ? `${base} (${extraNote})` : base;
 }
 
+/** Formate un écart horaire avec unité et contexte explicite (jamais "-6 496 h" brut). */
+export function formatRemainingHoursLabel(remainingHours: number): string {
+  if (remainingHours < 0) {
+    return `Dépassé de ${formatHours(Math.abs(remainingHours))}`;
+  }
+  if (remainingHours === 0) {
+    return 'Échéance atteinte (0 h)';
+  }
+  return `Reste ${formatHours(remainingHours)}`;
+}
+
+/**
+ * Classe CSS de badge cohérente :
+ * vert (Nominal) / jaune (< 1 000 h) / orange (< 500 h) / rouge (Dépassé) / noir (Hors service).
+ */
+export function getUrgencyBadgeClass(urgency: MilestoneUrgency): string {
+  if (urgency === 'OVERDUE') return 'pill red';
+  if (urgency === 'IMMINENT') return 'pill orange';
+  if (urgency === 'SOON' || urgency === 'APPROACHING') return 'pill yellow';
+  if (urgency === 'OUT_OF_SERVICE') return 'pill dark';
+  if (urgency === 'REVISION') return 'pill blue';
+  if (urgency === 'NO_COUNTER') return 'pill neutral';
+  return 'pill green';
+}
+
+/** Classe CSS du point coloré associé au niveau d'urgence. */
+export function getUrgencyDotClass(urgency: MilestoneUrgency): string {
+  if (urgency === 'OVERDUE') return 'status-dot dot-red';
+  if (urgency === 'IMMINENT') return 'status-dot dot-orange';
+  if (urgency === 'SOON' || urgency === 'APPROACHING') return 'status-dot dot-yellow';
+  if (urgency === 'OUT_OF_SERVICE') return 'status-dot dot-dark';
+  if (urgency === 'REVISION') return 'status-dot dot-blue';
+  if (urgency === 'NO_COUNTER') return 'status-dot dot-neutral';
+  return 'status-dot dot-green';
+}
+
 export function getDateBadgeClass(urgency: MilestoneUrgency, dateLabel: string): string {
   if (!dateLabel || dateLabel === '—') return 'pill neutral';
-  if (urgency === 'OVERDUE') return 'pill red';
-  if (urgency === 'IMMINENT' || urgency === 'REVISION') return 'pill amber';
-  return 'pill green';
+  return getUrgencyBadgeClass(urgency);
 }
 
 export function parseReadingYearMonth(readingDate: string): [number, number] {

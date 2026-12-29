@@ -4,13 +4,17 @@ import { Equipment, MaintenanceOverride } from '../../types/nocibe';
 import {
   buildCustomTiersFromLegacyIntervals,
   buildPlanningMatrix,
+  compareMilestonesByCriticality,
+  computeCriticalitySummary,
   computeEquipmentMilestone,
   computeFamilyAvailability,
   computeMilestones,
   computeOverhaulMilestone,
+  formatRemainingHoursLabel,
   getDateBadgeClass,
   getDefaultMaintenanceTiers,
   getEffectiveMaintenanceTiers,
+  getUrgencyBadgeClass,
   getUrgencyPriorityRank,
   parseReadingYearMonth,
   recordCompletedMaintenance,
@@ -803,12 +807,67 @@ describe('scheduleEngine', () => {
       );
     });
 
-    it('getDateBadgeClass associe la classe de couleur à l urgence et à la présence de date', () => {
+    it('getDateBadgeClass associe la classe de couleur cohérente à l urgence et à la présence de date', () => {
       expect(getDateBadgeClass('OVERDUE', 'Immédiat')).toBe('pill red');
-      expect(getDateBadgeClass('IMMINENT', 'Mars 2027')).toBe('pill amber');
-      expect(getDateBadgeClass('REVISION', 'Mars 2027')).toBe('pill amber');
+      expect(getDateBadgeClass('IMMINENT', 'Mars 2027')).toBe('pill orange');
+      expect(getDateBadgeClass('SOON', 'Mars 2027')).toBe('pill yellow');
+      expect(getDateBadgeClass('OUT_OF_SERVICE', '—')).toBe('pill neutral');
+      expect(getDateBadgeClass('OUT_OF_SERVICE', 'Arrêt')).toBe('pill dark');
+      expect(getDateBadgeClass('REVISION', 'Mars 2027')).toBe('pill blue');
       expect(getDateBadgeClass('OK', 'Mars 2027')).toBe('pill green');
       expect(getDateBadgeClass('OK', '—')).toBe('pill neutral');
+    });
+
+    it('formatRemainingHoursLabel affiche toujours unité et contexte', () => {
+      expect(formatRemainingHoursLabel(-6496)).toMatch(/^Dépassé de 6[\s\u202f\u00a0]496 h$/);
+      expect(formatRemainingHoursLabel(0)).toBe('Échéance atteinte (0 h)');
+      expect(formatRemainingHoursLabel(311)).toBe('Reste 311 h');
+    });
+
+    it('getUrgencyBadgeClass respecte le code couleur unifié à 5 niveaux', () => {
+      expect(getUrgencyBadgeClass('OK')).toBe('pill green');
+      expect(getUrgencyBadgeClass('SOON')).toBe('pill yellow');
+      expect(getUrgencyBadgeClass('IMMINENT')).toBe('pill orange');
+      expect(getUrgencyBadgeClass('OVERDUE')).toBe('pill red');
+      expect(getUrgencyBadgeClass('OUT_OF_SERVICE')).toBe('pill dark');
+    });
+
+    it('compareMilestonesByCriticality trie par criticité décroissante puis retard décroissant', () => {
+      const items = [
+        { urgency: 'OK' as const, remainingHours: 2000, code: 'SDMO 1' },
+        { urgency: 'SOON' as const, remainingHours: 700, code: 'HFO 1' },
+        { urgency: 'OVERDUE' as const, remainingHours: -742, code: 'GTG 3' },
+        { urgency: 'OUT_OF_SERVICE' as const, remainingHours: 1500, code: 'SDMO 4' },
+        { urgency: 'IMMINENT' as const, remainingHours: 311, code: 'SDMO 6' },
+        { urgency: 'IMMINENT' as const, remainingHours: 49, code: 'CENT 2' },
+        { urgency: 'OVERDUE' as const, remainingHours: -6496, code: 'GTG 2' },
+        { urgency: 'REVISION' as const, remainingHours: 3000, code: 'GTG 1' },
+      ];
+      const sorted = [...items].sort(compareMilestonesByCriticality);
+      expect(sorted.map((x) => x.code)).toEqual([
+        'GTG 2',
+        'GTG 3',
+        'CENT 2',
+        'SDMO 6',
+        'SDMO 4',
+        'GTG 1',
+        'HFO 1',
+        'SDMO 1',
+      ]);
+    });
+
+    it('computeCriticalitySummary calcule les compteurs exacts sur le seed NOCIBE', () => {
+      const seed = createSeedData();
+      const milestones = computeMilestones(seed.equipments, seed.profile.lastReadingDate);
+      const summary = computeCriticalitySummary(milestones);
+      expect(summary).toEqual({
+        criticalCount: 8,
+        imminentCount: 2,
+        soonCount: 2,
+        outOfServiceCount: 3,
+        revisionCount: 2,
+        nominalCount: 11,
+      });
     });
   });
 });

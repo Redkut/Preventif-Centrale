@@ -5,7 +5,7 @@ import {
   formatDateFrench,
   parseFrenchOrIsoDate,
 } from '../components/DatePickerInput';
-import { MaintenanceProgressBar } from '../components/MaintenanceProgressBar';
+import { CriticalCycleBar } from '../components/CriticalCycleBar';
 import { TierConfigurator } from '../components/TierConfigurator';
 import { TurboUnitsPanel } from '../components/TurboUnitsPanel';
 import {
@@ -18,12 +18,15 @@ import {
   getLinkedOrdersForEquipment,
 } from '../domain/equipmentRelations';
 import {
+  compareMilestonesByCriticality,
+  computeCriticalEquipmentCycle,
+  computeCriticalitySummary,
   computeEquipmentMilestone,
-  computeOverhaulMilestone,
   formatHours,
-  getDateBadgeClass,
   getEffectiveMaintenanceTiers,
-  getNextMaintenanceLevel,
+  getUrgencyBadgeClass,
+  getUrgencyDotClass,
+  loadStoredPreavisDefaults,
   normalizeGammeKey,
   URGENCY_LABELS,
 } from '../domain/scheduleEngine';
@@ -422,8 +425,73 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
         )}
       </div>
 
-      {subTab === 'equipments' && (
+      {subTab === 'equipments' && (() => {
+        const enrichedRows = data.equipments
+          .filter((e) => {
+            if (familyFilter !== 'ALL' && e.category !== familyFilter) {
+              return false;
+            }
+            if (statusFilter !== 'ALL' && e.status !== statusFilter) {
+              return false;
+            }
+            return (
+              !q ||
+              e.code.toLowerCase().includes(q) ||
+              e.name.toLowerCase().includes(q)
+            );
+          })
+          .map((eq) => ({
+            eq,
+            milestone: eq.hasHourCounter
+              ? computeEquipmentMilestone(eq, data.profile.lastReadingDate)
+              : null,
+          }))
+          .sort((a, b) => {
+            if (!a.milestone && !b.milestone) {
+              return a.eq.code.localeCompare(b.eq.code, 'fr', { numeric: true });
+            }
+            if (!a.milestone) return 1;
+            if (!b.milestone) return -1;
+            return compareMilestonesByCriticality(a.milestone, b.milestone);
+          });
+
+        const eqSummary = computeCriticalitySummary(
+          enrichedRows
+            .map((r) => r.milestone)
+            .filter((m): m is NonNullable<typeof m> => m !== null)
+        );
+
+        return (
         <div className="card">
+          <div className="row-between-wrap" style={{ marginBottom: 12 }}>
+            <div className="criticality-summary-bar" style={{ marginBottom: 0 }}>
+              <span className="criticality-chip" style={{ cursor: 'default' }}>
+                <span className="status-dot dot-red" aria-hidden="true" />
+                {eqSummary.criticalCount} critique{eqSummary.criticalCount > 1 ? 's' : ''}
+              </span>
+              <span className="criticality-sep" aria-hidden="true">·</span>
+              <span className="criticality-chip" style={{ cursor: 'default' }}>
+                <span className="status-dot dot-orange" aria-hidden="true" />
+                {eqSummary.imminentCount} imminent{eqSummary.imminentCount > 1 ? 's' : ''}
+              </span>
+              <span className="criticality-sep" aria-hidden="true">·</span>
+              <span className="criticality-chip" style={{ cursor: 'default' }}>
+                <span className="status-dot dot-yellow" aria-hidden="true" />
+                {eqSummary.soonCount} proche{eqSummary.soonCount > 1 ? 's' : ''}
+              </span>
+              <span className="criticality-sep" aria-hidden="true">·</span>
+              <span className="criticality-chip" style={{ cursor: 'default' }}>
+                <span className="status-dot dot-dark" aria-hidden="true" />
+                {eqSummary.outOfServiceCount} hors service
+              </span>
+              <span className="criticality-sep" aria-hidden="true">·</span>
+              <span className="criticality-chip" style={{ cursor: 'default' }}>
+                <span className="status-dot dot-green" aria-hidden="true" />
+                {eqSummary.nominalCount} nomina{eqSummary.nominalCount > 1 ? 'ux' : 'l'}
+              </span>
+            </div>
+            <span className="text-muted-xs">Tri : criticité décroissante</span>
+          </div>
           <div className="table-wrap">
             <table>
               <thead>
@@ -432,38 +500,22 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                   <th>Nom</th>
                   <th>Statut</th>
                   <th>Heures</th>
-                  <th>Prochain jalon &amp; Overhaul</th>
+                  <th>Prochaine échéance</th>
                   <th>DA &amp; Défauts</th>
                   <th>Observation</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {data.equipments
-                  .filter((e) => {
-                    if (familyFilter !== 'ALL' && e.category !== familyFilter) {
-                      return false;
-                    }
-                    if (statusFilter !== 'ALL' && e.status !== statusFilter) {
-                      return false;
-                    }
-                    return (
-                      !q ||
-                      e.code.toLowerCase().includes(q) ||
-                      e.name.toLowerCase().includes(q)
-                    );
-                  })
-                  .map((eq) => {
-                    const milestone = eq.hasHourCounter
-                      ? computeEquipmentMilestone(eq, data.profile.lastReadingDate)
-                      : null;
-                    const overhaul =
-                      milestone && eq.hasHourCounter
-                        ? computeOverhaulMilestone(
-                            eq,
-                            data.profile.lastReadingDate,
-                            milestone
-                          )
+                {(() => {
+                  const preavisDefaults = loadStoredPreavisDefaults();
+                  return enrichedRows.map(({ eq, milestone }) => {
+                    const criticalInfo =
+                      milestone && eq.hasHourCounter && milestone.urgency !== 'OUT_OF_SERVICE'
+                        ? computeCriticalEquipmentCycle(eq, data.profile.lastReadingDate, {
+                            milestone,
+                            preavisDefaults,
+                          })
                         : null;
                     const linkedOrders = getLinkedOrdersForEquipment(
                       eq,
@@ -493,10 +545,20 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                               eq.status === 'M'
                                 ? 'green'
                                 : eq.status === 'A'
-                                ? 'red'
-                                : 'amber'
+                                ? 'dark'
+                                : 'yellow'
                             }`}
                           >
+                            <span
+                              className={`status-dot ${
+                                eq.status === 'M'
+                                  ? 'dot-green'
+                                  : eq.status === 'A'
+                                  ? 'dot-dark'
+                                  : 'dot-yellow'
+                              }`}
+                              aria-hidden="true"
+                            />
                             {EQUIPMENT_STATUS_LABELS[eq.status]}
                           </span>
                         </td>
@@ -509,51 +571,21 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                             </div>
                           )}
                         </td>
-                        <td style={{ minWidth: 230 }}>
+                        <td style={{ minWidth: 255 }}>
                           {!milestone ? (
                             <span className="text-muted-12">Sans compteur horaire</span>
                           ) : milestone.urgency === 'OUT_OF_SERVICE' ? (
-                            <span className="pill amber">
+                            <span className={getUrgencyBadgeClass(milestone.urgency)}>
+                              <span
+                                className={getUrgencyDotClass(milestone.urgency)}
+                                aria-hidden="true"
+                              />
                               {URGENCY_LABELS[milestone.urgency]}
                             </span>
+                          ) : criticalInfo ? (
+                            <CriticalCycleBar result={criticalInfo} compact />
                           ) : (
-                            <div>
-                              <div className="row-center-wrap-8" style={{ gap: 6 }}>
-                                <strong style={{ fontSize: 12 }}>
-                                  {milestone.gammeLabel}
-                                </strong>
-                                <span
-                                  className={getDateBadgeClass(
-                                    milestone.urgency,
-                                    milestone.estimatedMonthLabel
-                                  )}
-                                >
-                                  {milestone.estimatedMonthLabel}
-                                </span>
-                              </div>
-                              <div style={{ marginTop: 4 }}>
-                                {(!overhaul || !overhaul.sameAsNextMaintenance) && (
-                                  <MaintenanceProgressBar
-                                    title="Prochain entretien"
-                                    progressRatio={milestone.progressFraction}
-                                    remainingHours={milestone.remainingHours}
-                                    targetText={`cible ${formatHours(milestone.nextTargetHours)}`}
-                                    dateText={milestone.estimatedDate}
-                                    level={getNextMaintenanceLevel(milestone.remainingHours)}
-                                  />
-                                )}
-                                {overhaul && (
-                                  <MaintenanceProgressBar
-                                    title={`Overhaul ${formatHours(overhaul.intervalHours)}`}
-                                    progressRatio={overhaul.progressRatio}
-                                    remainingHours={overhaul.remainingHours}
-                                    targetText={`cible ${formatHours(overhaul.targetCounterHours)}`}
-                                    dateText={overhaul.estimatedDate}
-                                    level={overhaul.level}
-                                  />
-                                )}
-                              </div>
-                            </div>
+                            <span className="text-muted-12">—</span>
                           )}
                         </td>
                         <td>
@@ -615,12 +647,14 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                         </td>
                       </tr>
                     );
-                  })}
+                  });
+                })()}
               </tbody>
             </table>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {subTab === 'orders' && (
         <div className="card">
@@ -874,12 +908,20 @@ export const EquipmentOrdersPage: React.FC<Props> = ({
                     type="number"
                     step="1"
                     value={editingEquipment.lastMajorHours}
-                    onChange={(e) =>
-                      setEditingEquipment({
-                        ...editingEquipment,
-                        lastMajorHours: Number(e.target.value) || 0,
-                      })
-                    }
+                    onChange={(e) => {
+                      const nextMajor = Number(e.target.value) || 0;
+                      setEditingEquipment((prev) => {
+                        if (!prev) return prev;
+                        const prevCounter = prev.lastMaintenanceCounterHours ?? 0;
+                        const syncCounter =
+                          nextMajor > prevCounter || prevCounter === prev.lastMajorHours;
+                        return {
+                          ...prev,
+                          lastMajorHours: nextMajor,
+                          ...(syncCounter ? { lastMaintenanceCounterHours: nextMajor } : {}),
+                        };
+                      });
+                    }}
                   />
                 </div>
                 <div className="field">
