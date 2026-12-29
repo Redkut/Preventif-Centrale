@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import {
   buildPlanningMatrix,
   getEffectiveMaintenanceTiers,
@@ -9,6 +9,8 @@ import {
 } from '../domain/scheduleEngine';
 import {
   DEFECT_STATUS_LABELS,
+  EQUIPMENT_CATEGORY_LABELS,
+  EquipmentCategory,
   GANTT_CELL_LABELS,
   GanttCellType,
   MaintenanceOverride,
@@ -20,6 +22,46 @@ import {
   getLinkedDefectsForEquipment,
   getLinkedOrdersForEquipment,
 } from '../domain/equipmentRelations';
+
+const LOT_SHORT_LABELS: Record<EquipmentCategory, string> = {
+  GTG: 'GTG',
+  SDMO: 'SDMO',
+  TURBO: 'Turbos',
+  AUXILIARY: 'Auxiliaires',
+  COMPRESSOR: 'Compresseurs',
+  BOILER: 'Chaudières',
+  OTHER: 'Autres',
+};
+
+const LOT_ORDER: EquipmentCategory[] = [
+  'GTG',
+  'SDMO',
+  'TURBO',
+  'AUXILIARY',
+  'COMPRESSOR',
+  'BOILER',
+  'OTHER',
+];
+
+const VALID_LOT_SET = new Set<string>(LOT_ORDER);
+const PLANNING_HIDDEN_LOTS_KEY = 'nocibe_planning_hidden_lots';
+
+function loadHiddenLots(): Set<EquipmentCategory> {
+  try {
+    const raw = localStorage.getItem(PLANNING_HIDDEN_LOTS_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(
+      parsed.filter(
+        (item): item is EquipmentCategory =>
+          typeof item === 'string' && VALID_LOT_SET.has(item)
+      )
+    );
+  } catch {
+    return new Set();
+  }
+}
 
 const GANTT_CELL_SYMBOLS: Record<GanttCellType, string> = {
   DONE: '✓',
@@ -43,6 +85,18 @@ export const PlanningPage: React.FC<Props> = ({
 }) => {
   const idPrefix = useId();
   const [selectedYear, setSelectedYear] = useState(data.profile.planningStartYear);
+  const [hiddenLots, setHiddenLots] = useState<Set<EquipmentCategory>>(loadHiddenLots);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        PLANNING_HIDDEN_LOTS_KEY,
+        JSON.stringify(Array.from(hiddenLots))
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [hiddenLots]);
   const [editing, setEditing] = useState<{
     equipmentKey: string;
     equipmentName: string;
@@ -82,6 +136,50 @@ export const PlanningPage: React.FC<Props> = ({
     [data]
   );
 
+  const equipmentCategoryById = useMemo(
+    () => new Map(data.equipments.map((eq) => [eq.id, eq.category])),
+    [data.equipments]
+  );
+
+  const availableLots = useMemo(() => {
+    const counts = new Map<EquipmentCategory, number>();
+    for (const r of rows) {
+      const cat = equipmentCategoryById.get(r.rowKey);
+      if (cat) counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    }
+    return LOT_ORDER.filter((cat) => counts.has(cat)).map((cat) => ({
+      category: cat,
+      label: LOT_SHORT_LABELS[cat],
+      fullLabel: EQUIPMENT_CATEGORY_LABELS[cat],
+      count: counts.get(cat) ?? 0,
+    }));
+  }, [rows, equipmentCategoryById]);
+
+  const allLotsSelected = hiddenLots.size === 0;
+  const noLotsSelected =
+    availableLots.length > 0 &&
+    availableLots.every((lot) => hiddenLots.has(lot.category));
+
+  const toggleLot = (category: EquipmentCategory) => {
+    setHiddenLots((prev) => {
+      const next = new Set(prev);
+      if (next.has(category)) {
+        next.delete(category);
+      } else {
+        next.add(category);
+      }
+      return next;
+    });
+  };
+
+  const toggleAllLots = () => {
+    if (allLotsSelected) {
+      setHiddenLots(new Set(availableLots.map((lot) => lot.category)));
+    } else {
+      setHiddenLots(new Set());
+    }
+  };
+
   const groupedSections = useMemo(() => {
     const order = [
       'GROUPE CENTRALE GTG (HYUNDAI H32/40)',
@@ -92,12 +190,14 @@ export const PlanningPage: React.FC<Props> = ({
     const map = new Map<string, GanttRow[]>();
     for (const s of order) map.set(s, []);
     for (const r of rows) {
+      const cat = equipmentCategoryById.get(r.rowKey);
+      if (cat && hiddenLots.has(cat)) continue;
       const list = map.get(r.sectionTitle) ?? [];
       list.push(r);
       map.set(r.sectionTitle, list);
     }
     return Array.from(map.entries()).filter(([, list]) => list.length > 0);
-  }, [rows]);
+  }, [rows, hiddenLots, equipmentCategoryById]);
 
   const years = useMemo(() => {
     const list: number[] = [];
@@ -190,6 +290,82 @@ export const PlanningPage: React.FC<Props> = ({
       </div>
 
       <div className="card">
+        {availableLots.length > 0 && (
+          <div
+            role="group"
+            aria-label="Filtrer le planning par lot d'équipements"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '8px 14px',
+              marginBottom: '12px',
+              paddingBottom: '10px',
+              borderBottom: '1px solid var(--border)',
+            }}
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 14px', alignItems: 'center' }}>
+              <span
+                style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  color: 'var(--text-muted)',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.03em',
+                }}
+              >
+                Lots :
+              </span>
+              {availableLots.map((lot) => {
+                const checked = !hiddenLots.has(lot.category);
+                return (
+                  <label
+                    key={lot.category}
+                    title={lot.fullLabel}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontSize: '0.82rem',
+                      fontWeight: checked ? 600 : 400,
+                      color: checked ? 'var(--text)' : 'var(--text-muted)',
+                      cursor: 'pointer',
+                      userSelect: 'none',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleLot(lot.category)}
+                      style={{
+                        width: '15px',
+                        height: '15px',
+                        margin: 0,
+                        accentColor: 'var(--accent)',
+                        cursor: 'pointer',
+                      }}
+                    />
+                    <span>
+                      {lot.label} ({lot.count})
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+            {availableLots.length > 1 && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={toggleAllLots}
+                style={{ padding: '4px 10px', fontSize: '0.76rem' }}
+              >
+                {allLotsSelected ? 'Tout décocher' : 'Tout cocher'}
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="legend">
           <span>
             <i className="swatch cell-OVERDUE" aria-hidden="true" /> ! Imminent / En retard
@@ -222,7 +398,22 @@ export const PlanningPage: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody>
-              {groupedSections.map(([sectionTitle, sectionRows]) => (
+              {noLotsSelected || groupedSections.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={14}
+                    style={{
+                      textAlign: 'center',
+                      padding: '28px 16px',
+                      color: 'var(--text-muted)',
+                      fontSize: '0.9rem',
+                    }}
+                  >
+                    Cochez au moins un lot d&apos;équipements pour afficher le planning.
+                  </td>
+                </tr>
+              ) : (
+                groupedSections.map(([sectionTitle, sectionRows]) => (
                 <React.Fragment key={sectionTitle}>
                   <tr className="gantt-section-row">
                     <td colSpan={14}>{sectionTitle}</td>
@@ -280,7 +471,8 @@ export const PlanningPage: React.FC<Props> = ({
                     </tr>
                   ))}
                 </React.Fragment>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
