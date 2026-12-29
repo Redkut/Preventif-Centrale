@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -35,6 +35,26 @@ const LOT_ORDER: EquipmentCategory[] = [
   'OTHER',
 ];
 
+const VALID_LOT_SET = new Set<string>(LOT_ORDER);
+const HIDDEN_LOTS_STORAGE_KEY = 'nocibe_dashboard_hidden_lots';
+
+function loadHiddenLots(): Set<EquipmentCategory> {
+  try {
+    const raw = localStorage.getItem(HIDDEN_LOTS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(
+      parsed.filter(
+        (item): item is EquipmentCategory =>
+          typeof item === 'string' && VALID_LOT_SET.has(item)
+      )
+    );
+  } catch {
+    return new Set();
+  }
+}
+
 interface FamilyAvailabilityItem {
   categoryKey: string;
   label: string;
@@ -50,7 +70,18 @@ interface Props {
 }
 
 export const DashboardCharts: React.FC<Props> = ({ data, familyAvailability }) => {
-  const [hiddenLots, setHiddenLots] = useState<Set<EquipmentCategory>>(() => new Set());
+  const [hiddenLots, setHiddenLots] = useState<Set<EquipmentCategory>>(loadHiddenLots);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        HIDDEN_LOTS_STORAGE_KEY,
+        JSON.stringify(Array.from(hiddenLots))
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [hiddenLots]);
 
   const meteredEquipments = useMemo(
     () => data.equipments.filter((eq) => eq.hasHourCounter),

@@ -1,4 +1,4 @@
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useRef, useState } from 'react';
 import { Download, Plus } from 'lucide-react';
 import { MaintenanceProgressBar } from '../components/MaintenanceProgressBar';
 import { WeeklyReadingModal } from '../components/WeeklyReadingModal';
@@ -83,7 +83,8 @@ export const DashboardPage: React.FC<Props> = ({
 }) => {
   const [showModal, setShowModal] = useState(false);
   const [familyFilter, setFamilyFilter] = useState<'ALL' | EquipmentCategory>('ALL');
-  const [urgencyFilter, setUrgencyFilter] = useState<'ALL' | MilestoneUrgency>('ALL');
+  const [urgencyFilter, setUrgencyFilter] = useState<'ALL' | 'URGENT' | MilestoneUrgency>('ALL');
+  const milestonesSectionRef = useRef<HTMLDivElement | null>(null);
   const currentWeekKey = getCurrentWeekKey();
   const [verifiedWeek, setVerifiedWeek] = useState<string>(() => {
     try {
@@ -119,6 +120,9 @@ export const DashboardPage: React.FC<Props> = ({
         if (familyFilter !== 'ALL' && m.equipment.category !== familyFilter) {
           return false;
         }
+        if (urgencyFilter === 'URGENT') {
+          return m.urgency === 'OVERDUE' || m.urgency === 'IMMINENT';
+        }
         if (urgencyFilter !== 'ALL' && m.urgency !== urgencyFilter) {
           return false;
         }
@@ -126,6 +130,34 @@ export const DashboardPage: React.FC<Props> = ({
       }),
     [milestones, familyFilter, urgencyFilter]
   );
+
+  const scrollToMilestones = () => {
+    milestonesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleToggleFamilyKpi = (categoryKey: string) => {
+    const map: Record<string, EquipmentCategory> = {
+      GTG: 'GTG',
+      SDMO: 'SDMO',
+      TURBO: 'TURBO',
+      HFO_LO_FCM_CENT: 'AUXILIARY',
+    };
+    const target = map[categoryKey];
+    if (!target) return;
+    setFamilyFilter((prev) => {
+      const next = prev === target ? 'ALL' : target;
+      if (next !== 'ALL') scrollToMilestones();
+      return next;
+    });
+  };
+
+  const handleToggleUrgentKpi = () => {
+    setUrgencyFilter((prev) => {
+      const next = prev === 'URGENT' ? 'ALL' : 'URGENT';
+      if (next !== 'ALL') scrollToMilestones();
+      return next;
+    });
+  };
 
   const urgentCount = milestones.filter(
     (m) => m.urgency === 'OVERDUE' || m.urgency === 'IMMINENT'
@@ -261,24 +293,52 @@ export const DashboardPage: React.FC<Props> = ({
       <div className="kpi-grid">
         {familyAvailability
           .filter((f) => ['GTG', 'SDMO', 'TURBO', 'HFO_LO_FCM_CENT'].includes(f.categoryKey))
-          .map((fam) => (
-            <div className="kpi-card" key={fam.categoryKey}>
-              <div className="kpi-label">{fam.label}</div>
-              <div className="kpi-value">
-                {fam.runningCount} / {fam.totalCount} en marche
-              </div>
-              <div className={`kpi-sub ${fam.stoppedCount > 0 ? 'warn' : ''}`}>
-                Arrêt : {fam.stoppedCount} · Surveillance : {fam.standbyCount}
-              </div>
-            </div>
-          ))}
-        <div className="kpi-card">
+          .map((fam) => {
+            const targetCategory: EquipmentCategory =
+              fam.categoryKey === 'HFO_LO_FCM_CENT'
+                ? 'AUXILIARY'
+                : (fam.categoryKey as EquipmentCategory);
+            const isActive = familyFilter === targetCategory;
+            return (
+              <button
+                type="button"
+                className={`kpi-card kpi-card-interactive${isActive ? ' active' : ''}`}
+                key={fam.categoryKey}
+                onClick={() => handleToggleFamilyKpi(fam.categoryKey)}
+                aria-pressed={isActive}
+                title={
+                  isActive
+                    ? `Retirer le filtre ${fam.label}`
+                    : `Filtrer les jalons sur ${fam.label}`
+                }
+              >
+                <div className="kpi-label">{fam.label}</div>
+                <div className="kpi-value">
+                  {fam.runningCount} / {fam.totalCount} en marche
+                </div>
+                <div className={`kpi-sub ${fam.stoppedCount > 0 ? 'warn' : ''}`}>
+                  Arrêt : {fam.stoppedCount} · Surveillance : {fam.standbyCount}
+                </div>
+              </button>
+            );
+          })}
+        <button
+          type="button"
+          className={`kpi-card kpi-card-interactive${urgencyFilter === 'URGENT' ? ' active' : ''}`}
+          onClick={handleToggleUrgentKpi}
+          aria-pressed={urgencyFilter === 'URGENT'}
+          title={
+            urgencyFilter === 'URGENT'
+              ? 'Retirer le filtre des échéances urgentes'
+              : 'Filtrer les jalons sur les échéances urgentes (retard et imminent)'
+          }
+        >
           <div className="kpi-label">Échéances urgentes</div>
           <div className="kpi-value">{urgentCount}</div>
           <div className={`kpi-sub ${urgentCount > 0 ? 'warn' : ''}`}>
             Action &lt; 500 h
           </div>
-        </div>
+        </button>
         <div className="kpi-card">
           <div className="kpi-label">Commandes DA ouvertes</div>
           <div className="kpi-value">{openOrdersCount}</div>
@@ -354,7 +414,7 @@ export const DashboardPage: React.FC<Props> = ({
         </section>
       </div>
 
-      <div className="card">
+      <div className="card" ref={milestonesSectionRef} style={{ scrollMarginTop: 16 }}>
         <div
           className="row-between-mb-14"
         >
@@ -381,11 +441,12 @@ export const DashboardPage: React.FC<Props> = ({
               aria-label="Filtrer par niveau d'urgence"
               value={urgencyFilter}
               onChange={(e) =>
-                setUrgencyFilter(e.target.value as 'ALL' | MilestoneUrgency)
+                setUrgencyFilter(e.target.value as 'ALL' | 'URGENT' | MilestoneUrgency)
               }
               className="input-compact"
             >
               <option value="ALL">Toutes urgences</option>
+              <option value="URGENT">Urgentes (retard + imminent)</option>
               {URGENCY_FILTER_OPTIONS.map((u) => (
                 <option key={u} value={u}>
                   {URGENCY_LABELS[u]}
