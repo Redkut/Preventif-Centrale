@@ -54,7 +54,7 @@ function formatSafeFileFamily(familyId: string): string {
 }
 
 /**
- * Source de calcul unique pour les pièces liées au magasin en manque (qte_dispo < besoin parc).
+ * Source de calcul unique pour les pièces liées au magasin en manque (qte_totale < besoin parc).
  * Les quantités déjà en DA ou en commande NE sont PAS déduites du manque : elles sont conservées
  * uniquement à titre informatif.
  */
@@ -75,7 +75,7 @@ export function buildMissingPartsReport(
 
     const qtyInstalled = computeQtyPerUnit(part, profile.cylinders);
     const neededQty = computeFleetQty(part, profile.cylinders, profile.fleetUnits);
-    const availableQty = storePart.qte_dispo;
+    const availableQty = storePart.qte_totale;
 
     if (availableQty >= neededQty) continue;
 
@@ -156,7 +156,7 @@ export async function exportMissingPartsToExcel(
     'Code Article Magasin',
     'Base / Qté installée',
     'Besoin parc',
-    'Stock dispo',
+    'Stock total',
     'À commander (Manque)',
     'En DA / Cmd (info)',
     'Emplacement',
@@ -178,7 +178,7 @@ export async function exportMissingPartsToExcel(
   // Ligne 2 : métadonnées & règle métier
   ws.mergeCells('A2:J2');
   const metaCell = ws.getCell('A2');
-  metaCell.value = `Date : ${report.exportDateFr}  |  Parc : ${report.fleetUnits} unité(s)  |  Calcul du manque : Besoin parc − Stock dispo (DA et commandes en cours non déduits)`;
+  metaCell.value = `Date : ${report.exportDateFr}  |  Parc : ${report.fleetUnits} unité(s)  |  Calcul du manque : Besoin parc − Stock total (DA et commandes en cours non déduits)`;
   metaCell.font = { italic: true, size: 10, color: { argb: 'FF334155' } };
   metaCell.fill = {
     type: 'pattern',
@@ -405,7 +405,7 @@ export async function exportMissingPartsToPdf(
   doc.setFontSize(7.8);
   doc.setFont('helvetica', 'italic');
   doc.text(
-    'Calcul du manque : Besoin parc − Stock disponible (les quantités en DA / commande ne sont pas déduites — colonne informative).',
+    'Calcul du manque : Besoin parc − Stock total (les quantités en DA / commande ne sont pas déduites — colonne informative).',
     16,
     37.2
   );
@@ -424,7 +424,7 @@ export async function exportMissingPartsToPdf(
         'Code Art.',
         'Base',
         'Besoin',
-        'Dispo',
+        'Total',
         'À cmd',
         'En DA / Cmd',
         'Emplac.',

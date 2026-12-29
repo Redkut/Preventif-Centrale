@@ -56,7 +56,7 @@ describe('buildMissingPartsReport', () => {
       makePart({ id: 'ok', code_article: 'ART-MISSING', manufacturerRef: 'REF-MISSING', baseQty: 2 }),
     ];
     const storeMap = new Map<string, SparePart>([
-      ['ART-MISSING', makeStorePart({ code_article: 'ART-MISSING', qte_dispo: 1 })],
+      ['ART-MISSING', makeStorePart({ code_article: 'ART-MISSING', qte_totale: 1 })],
     ]);
 
     const report = buildMissingPartsReport(parts, storeMap, profile, new Date('2026-12-23T12:00:00Z'));
@@ -69,14 +69,14 @@ describe('buildMissingPartsReport', () => {
     expect(report.exportDateFr).toBe('23/12/2026');
   });
 
-  it('exclut les pièces couvertes (stock dispo >= besoin parc)', () => {
+  it('exclut les pièces couvertes (stock total >= besoin parc)', () => {
     const parts: EquipmentSparePart[] = [
       makePart({ id: 'exact', code_article: 'ART-EXACT', baseQty: 2 }), // besoin 6
       makePart({ id: 'surplus', code_article: 'ART-SURPLUS', baseQty: 1 }), // besoin 3
     ];
     const storeMap = new Map<string, SparePart>([
-      ['ART-EXACT', makeStorePart({ code_article: 'ART-EXACT', qte_dispo: 6 })],
-      ['ART-SURPLUS', makeStorePart({ code_article: 'ART-SURPLUS', qte_dispo: 10 })],
+      ['ART-EXACT', makeStorePart({ code_article: 'ART-EXACT', qte_totale: 6 })],
+      ['ART-SURPLUS', makeStorePart({ code_article: 'ART-SURPLUS', qte_totale: 10 })],
     ]);
 
     const report = buildMissingPartsReport(parts, storeMap, profile);
@@ -97,7 +97,7 @@ describe('buildMissingPartsReport', () => {
         'ART-DA',
         makeStorePart({
           code_article: 'ART-DA',
-          qte_dispo: 10,
+          qte_totale: 10,
           en_da: 12,
           en_commande: 5,
         }),
@@ -122,10 +122,10 @@ describe('buildMissingPartsReport', () => {
       makePart({ id: 'p4', manufacturerRef: 'BIG-ZERO', code_article: 'A4', baseQty: 4 }), // besoin 12, dispo 0 -> manque 12 (rupture)
     ];
     const storeMap = new Map<string, SparePart>([
-      ['A1', makeStorePart({ code_article: 'A1', qte_dispo: 4 })],
-      ['A2', makeStorePart({ code_article: 'A2', qte_dispo: 1 })],
-      ['A3', makeStorePart({ code_article: 'A3', qte_dispo: 0 })],
-      ['A4', makeStorePart({ code_article: 'A4', qte_dispo: 0 })],
+      ['A1', makeStorePart({ code_article: 'A1', qte_totale: 4 })],
+      ['A2', makeStorePart({ code_article: 'A2', qte_totale: 1 })],
+      ['A3', makeStorePart({ code_article: 'A3', qte_totale: 0 })],
+      ['A4', makeStorePart({ code_article: 'A4', qte_totale: 0 })],
     ]);
 
     const report = buildMissingPartsReport(parts, storeMap, profile);

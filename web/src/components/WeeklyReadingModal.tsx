@@ -35,7 +35,7 @@ export const WeeklyReadingModal: React.FC<WeeklyReadingModalProps> = ({
   onSubmit,
 }) => {
   const [readingDate, setReadingDate] = useState(() =>
-    normalizeReadingDate(defaultReadingDate, formatDateFrench(new Date()))
+    formatDateFrench(new Date())
   );
   const [note, setNote] = useState('');
   const [search, setSearch] = useState('');
@@ -61,9 +61,7 @@ export const WeeklyReadingModal: React.FC<WeeklyReadingModalProps> = ({
       draft[eq.id] = String(eq.currentHours);
     });
     setHoursDraft(draft);
-    setReadingDate(
-      normalizeReadingDate(defaultReadingDate, formatDateFrench(new Date()))
-    );
+    setReadingDate(formatDateFrench(new Date()));
     setNote('');
     setSearch('');
     setConfirmDecreasePending(false);
@@ -173,7 +171,7 @@ export const WeeklyReadingModal: React.FC<WeeklyReadingModalProps> = ({
     });
 
     onSubmit(
-      normalizeReadingDate(readingDate, defaultReadingDate),
+      normalizeReadingDate(readingDate, formatDateFrench(new Date())),
       note.trim(),
       updatedEquipments
     );

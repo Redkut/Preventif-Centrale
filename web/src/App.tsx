@@ -45,6 +45,7 @@ import {
   isMonthlyUpdateDue,
 } from './domain/spareParts';
 import { applyTurboSyncToStore } from './domain/turboManager';
+import { formatDateFrench } from './components/DatePickerInput';
 import { DashboardPage } from './pages/DashboardPage';
 import { EquipmentOrdersPage } from './pages/EquipmentOrdersPage';
 import { HistoryPage } from './pages/HistoryPage';
@@ -296,12 +297,28 @@ export function App() {
     setData((prev) => removeOverride(prev, id));
   };
 
+  const handleMarkReadingVerifiedToday = () => {
+    const todayFr = formatDateFrench(new Date());
+    setData((prev) => ({
+      ...prev,
+      profile: { ...prev.profile, lastReadingDate: todayFr },
+    }));
+  };
+
   const handleSaveEquipment = (eq: Equipment) => {
+    const todayFr = formatDateFrench(new Date());
     setData((prev) => {
-      const exists = prev.equipments.some((item) => item.id === eq.id);
+      const prevEq = prev.equipments.find((item) => item.id === eq.id);
+      const hoursChanged =
+        Boolean(prevEq) &&
+        eq.hasHourCounter &&
+        prevEq!.currentHours !== eq.currentHours;
       return {
         ...prev,
-        equipments: exists
+        profile: hoursChanged
+          ? { ...prev.profile, lastReadingDate: todayFr }
+          : prev.profile,
+        equipments: prevEq
           ? prev.equipments.map((item) => (item.id === eq.id ? eq : item))
           : [...prev.equipments, eq],
       };
@@ -736,6 +753,7 @@ export function App() {
           <DashboardPage
             data={data}
             onSubmitWeeklyReading={handleWeeklyReading}
+            onMarkReadingVerified={handleMarkReadingVerifiedToday}
           />
         )}
         {tab === 'planning' && (

@@ -148,7 +148,7 @@ export const EquipmentSparePartsModals: React.FC<Props> = ({ state, actions }) =
                       <div className="gtg-subtext">{s.description}</div>
                     </div>
                     <span className="gtg-badge gtg-badge-neutral">
-                      Dispo: {s.qte_dispo}
+                      Total: {s.qte_totale}
                     </span>
                   </button>
                 ))

@@ -239,7 +239,7 @@ export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) 
             {kpis.rupture.toLocaleString('fr-FR')}
           </div>
           <div className="kpi-sub warn">
-            Stock dispo &lt; besoin (parc {profile.fleetUnits} unité{profile.fleetUnits > 1 ? 's' : ''})
+            Stock total &lt; besoin (parc {profile.fleetUnits} unité{profile.fleetUnits > 1 ? 's' : ''})
           </div>
         </div>
       </div>

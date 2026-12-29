@@ -11,7 +11,7 @@ export type EquipmentSortKey =
   | 'qtyInstalled'
   | 'fleetQty'
   | 'code_article'
-  | 'qte_dispo'
+  | 'qte_totale'
   | 'en_da_cmd'
   | 'toOrder'
   | 'surplus';

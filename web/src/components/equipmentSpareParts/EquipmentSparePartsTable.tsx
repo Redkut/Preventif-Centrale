@@ -65,7 +65,7 @@ export const EquipmentSparePartsTable: React.FC<Props> = ({ state, actions }) =>
                       ['qtyInstalled', 'Qté installée'],
                       ['fleetQty', `Parc (${profile.fleetUnits} u.)`],
                       ['code_article', 'Code Article Magasin'],
-                      ['qte_dispo', 'Stock Dispo'],
+                      ['qte_totale', 'Stock Total'],
                       ['en_da_cmd', 'En DA / Cmd'],
                       ['toOrder', 'À commander'],
                       ['surplus', 'Surplus'],
@@ -163,8 +163,8 @@ export const EquipmentSparePartsTable: React.FC<Props> = ({ state, actions }) =>
                   <th className="gtg-th-filter">
                     <input
                       type="text"
-                      value={filters.qte_dispo}
-                      onChange={(e) => updateFilter('qte_dispo', e.target.value)}
+                      value={filters.qte_totale}
+                      onChange={(e) => updateFilter('qte_totale', e.target.value)}
                       placeholder=">0, =0, 5-50"
                       title="Filtre numérique intelligent : =0, >0, >=10, <5, ou intervalle 10-50"
                       style={{ ...filterInputStyle, textAlign: 'right', minWidth: 70 }}
@@ -240,7 +240,7 @@ export const EquipmentSparePartsTable: React.FC<Props> = ({ state, actions }) =>
                     profile.fleetUnits
                   );
                   const toOrder = storePart
-                    ? Math.max(0, needed - storePart.qte_dispo - storePart.en_commande)
+                    ? Math.max(0, needed - storePart.qte_totale - storePart.en_commande)
                     : needed;
                   const surplus = computeSurplusQty(
                     part,
@@ -255,13 +255,13 @@ export const EquipmentSparePartsTable: React.FC<Props> = ({ state, actions }) =>
                     </span>
                   );
                   if (storePart) {
-                    if (storePart.qte_dispo >= needed) {
+                    if (storePart.qte_totale >= needed) {
                       statusBadge = (
                         <span className="gtg-badge gtg-badge-success">
                           Couvert
                         </span>
                       );
-                    } else if (storePart.qte_dispo <= 0) {
+                    } else if (storePart.qte_totale <= 0) {
                       statusBadge = (
                         <span className="gtg-badge gtg-badge-danger">
                           Rupture (0)
@@ -270,7 +270,7 @@ export const EquipmentSparePartsTable: React.FC<Props> = ({ state, actions }) =>
                     } else {
                       statusBadge = (
                         <span className="gtg-badge gtg-badge-warning">
-                          Partiel ({storePart.qte_dispo}/{needed})
+                          Partiel ({storePart.qte_totale}/{needed})
                         </span>
                       );
                     }
@@ -341,7 +341,7 @@ export const EquipmentSparePartsTable: React.FC<Props> = ({ state, actions }) =>
                         )}
                       </td>
                       <td className="gtg-bold">
-                        {storePart ? storePart.qte_dispo : '—'}
+                        {storePart ? storePart.qte_totale : '—'}
                       </td>
                       <td className="gtg-nowrap gtg-subtext">
                         {storePart

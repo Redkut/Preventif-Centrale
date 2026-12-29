@@ -34,6 +34,7 @@ interface Props {
     note: string,
     updatedEquipments: Equipment[]
   ) => void;
+  onMarkReadingVerified?: () => void;
 }
 
 function parseReadingDate(value: string): Date | null {
@@ -78,6 +79,7 @@ const VERIFIED_WEEK_STORAGE_KEY = 'nocibe_reading_verified_week';
 export const DashboardPage: React.FC<Props> = ({
   data,
   onSubmitWeeklyReading,
+  onMarkReadingVerified,
 }) => {
   const [showModal, setShowModal] = useState(false);
   const [familyFilter, setFamilyFilter] = useState<'ALL' | EquipmentCategory>('ALL');
@@ -98,6 +100,7 @@ export const DashboardPage: React.FC<Props> = ({
     } catch {
       // Ignore storage errors
     }
+    onMarkReadingVerified?.();
   };
 
   const milestones = useMemo(
@@ -217,6 +220,15 @@ export const DashboardPage: React.FC<Props> = ({
           </p>
         </div>
         <div className="row-gap-8-wrap">
+          {(readingAgeDays === null || readingAgeDays > 7) && verifiedWeek !== currentWeekKey && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-compact"
+              onClick={handleMarkWeekVerified}
+            >
+              Marquer vérifié cette semaine
+            </button>
+          )}
           <button
             className="btn"
             onClick={async () => {
@@ -242,22 +254,6 @@ export const DashboardPage: React.FC<Props> = ({
                 : `Données obsolètes (${readingAgeDays} jours).`}
             </strong>{' '}
             <span>Veuillez saisir ou importer le relevé hebdomadaire.</span>
-          </div>
-          <div className="row-gap-8-wrap">
-            <button
-              type="button"
-              className="btn btn-accent btn-compact"
-              onClick={() => setShowModal(true)}
-            >
-              <Plus size={14} /> Saisir le relevé
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-compact"
-              onClick={handleMarkWeekVerified}
-            >
-              Marquer vérifié cette semaine
-            </button>
           </div>
         </div>
       )}

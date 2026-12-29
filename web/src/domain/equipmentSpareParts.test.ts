@@ -237,12 +237,12 @@ describe('equipmentSpareParts', () => {
     );
     expect(byBase.map((p) => p.manufacturerRef)).toEqual(['L13250-251']);
 
-    // Filtre numérique intelligent sur qte_dispo (>10)
+    // Filtre numérique intelligent sur qte_totale (>10)
     const byStock = filterEquipmentSpareParts(
       parts,
       storeMap,
       '',
-      { ...EMPTY_EQUIPMENT_SPARE_PART_FILTERS, qte_dispo: '>10' },
+      { ...EMPTY_EQUIPMENT_SPARE_PART_FILTERS, qte_totale: '>10' },
       9,
       4
     );

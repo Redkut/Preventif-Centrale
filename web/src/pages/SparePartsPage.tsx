@@ -119,7 +119,7 @@ export function SparePartsPage({
 
   const kpis = useMemo(() => {
     const total = spareParts.length;
-    const ruptures = spareParts.filter((s) => s.qte_dispo <= 0).length;
+    const ruptures = spareParts.filter((s) => s.qte_totale <= 0).length;
     const enDa = spareParts.filter((s) => s.en_da > 0).length;
     const enCommande = spareParts.filter((s) => s.en_commande > 0).length;
     return { total, ruptures, enDa, enCommande };
@@ -511,7 +511,7 @@ export function SparePartsPage({
           <div className="kpi-value">{kpis.total.toLocaleString('fr-FR')}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Ruptures (Qté dispo = 0)</div>
+          <div className="kpi-label">Ruptures (Qté totale = 0)</div>
           <div className="kpi-value text-red">
             {kpis.ruptures.toLocaleString('fr-FR')}
           </div>
@@ -591,7 +591,6 @@ export function SparePartsPage({
                     ['famille', 'Famille', false],
                     ['emplacement', 'Emplacement', false],
                     ['unite_stockage', 'Unité', false],
-                    ['qte_dispo', 'Qté dispo', true],
                     ['qte_reservee', 'Qté réservée', true],
                     ['qte_totale', 'Qté totale', true],
                     ['en_da', 'En DA', true],
@@ -679,7 +678,7 @@ export function SparePartsPage({
                   </select>
                 </th>
                 {(
-                  ['qte_dispo', 'qte_reservee', 'qte_totale', 'en_da', 'en_commande'] as const
+                  ['qte_reservee', 'qte_totale', 'en_da', 'en_commande'] as const
                 ).map((numKey) => (
                   <th key={numKey} className="cell-pad-sm">
                     <input
@@ -697,7 +696,7 @@ export function SparePartsPage({
             <tbody>
               {pagedItems.length === 0 ? (
                 <tr>
-                  <td colSpan={10} style={{ textAlign: 'center', padding: 32, opacity: 0.7 }}>
+                  <td colSpan={9} style={{ textAlign: 'center', padding: 32, opacity: 0.7 }}>
                     {spareParts.length === 0
                       ? 'Aucune pièce de rechange enregistrée. Cliquez sur « Importer JSON » pour charger votre fichier.'
                       : 'Aucun article ne correspond aux filtres actifs.'}
@@ -714,16 +713,6 @@ export function SparePartsPage({
                     <td className="cell-pad-md">{item.famille}</td>
                     <td className="cell-pad-md">{item.emplacement}</td>
                     <td className="cell-pad-md">{item.unite_stockage}</td>
-                    <td
-                      style={{
-                        padding: '8px 10px',
-                        textAlign: 'right',
-                        fontWeight: 700,
-                        color: item.qte_dispo <= 0 ? '#dc2626' : undefined,
-                      }}
-                    >
-                      {item.qte_dispo}
-                    </td>
                     <td className="cell-pad-md-right">
                       {item.qte_reservee}
                     </td>

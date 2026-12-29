@@ -85,7 +85,7 @@ export interface EquipmentSparePartFilters {
   qtyInstalled: string;
   fleetQty: string;
   code_article: string;
-  qte_dispo: string;
+  qte_totale: string;
   en_da_cmd: string;
   toOrder: string;
   surplus: string;
@@ -101,7 +101,7 @@ export const EMPTY_EQUIPMENT_SPARE_PART_FILTERS: EquipmentSparePartFilters = {
   qtyInstalled: '',
   fleetQty: '',
   code_article: '',
-  qte_dispo: '',
+  qte_totale: '',
   en_da_cmd: '',
   toOrder: '',
   surplus: '',
@@ -178,7 +178,7 @@ export function computeSurplusQty(
 ): number {
   if (!storePart) return 0;
   const needed = computeFleetQty(part, cylinders, units);
-  return Math.max(0, storePart.qte_dispo - needed);
+  return Math.max(0, storePart.qte_totale - needed);
 }
 
 export function getFamilyCylinders(familyId: EquipmentNomenclatureFamilyId): number {
@@ -261,7 +261,7 @@ export function matchManufacturerRefToStore(
   );
   if (codeMatches.length > 0) {
     const bestCode = [...codeMatches].sort(
-      (a, b) => b.qte_dispo - a.qte_dispo || b.qte_totale - a.qte_totale
+      (a, b) => b.qte_totale - a.qte_totale || b.qte_dispo - a.qte_dispo
     )[0];
     return { code_article: bestCode.code_article, matchSource: 'auto-code' };
   }
@@ -279,8 +279,8 @@ export function matchManufacturerRefToStore(
       const aExact = normalizeCodeKey(a.description || '').includes(targetCode) ? 1 : 0;
       const bExact = normalizeCodeKey(b.description || '').includes(targetCode) ? 1 : 0;
       if (bExact !== aExact) return bExact - aExact;
-      if (b.qte_dispo !== a.qte_dispo) return b.qte_dispo - a.qte_dispo;
-      return b.qte_totale - a.qte_totale;
+      if (b.qte_totale !== a.qte_totale) return b.qte_totale - a.qte_totale;
+      return b.qte_dispo - a.qte_dispo;
     });
     return { code_article: sorted[0].code_article, matchSource: 'auto-desc' };
   }
@@ -665,7 +665,7 @@ export function filterEquipmentSpareParts(
     const qtyInstalled = computeFleetQty(part, cylinders, 1);
     const needed = computeFleetQty(part, cylinders, units);
     const toOrder = storePart
-      ? Math.max(0, needed - storePart.qte_dispo - storePart.en_commande)
+      ? Math.max(0, needed - storePart.qte_totale - storePart.en_commande)
       : needed;
     const surplus = computeSurplusQty(part, storePart, cylinders, units);
 
@@ -674,8 +674,8 @@ export function filterEquipmentSpareParts(
     if (!matchNumericExpression(toOrder, filters.toOrder)) return false;
     if (!matchNumericExpression(surplus, filters.surplus)) return false;
 
-    if (filters.qte_dispo.trim()) {
-      if (!storePart || !matchNumericExpression(storePart.qte_dispo, filters.qte_dispo)) {
+    if (filters.qte_totale.trim()) {
+      if (!storePart || !matchNumericExpression(storePart.qte_totale, filters.qte_totale)) {
         return false;
       }
     }
@@ -690,7 +690,7 @@ export function filterEquipmentSpareParts(
 
     if (filters.status === 'LINKED' && !storePart) return false;
     if (filters.status === 'UNMATCHED' && Boolean(part.code_article)) return false;
-    if (filters.status === 'RUPTURE' && (!storePart || storePart.qte_dispo >= needed)) {
+    if (filters.status === 'RUPTURE' && (!storePart || storePart.qte_totale >= needed)) {
       return false;
     }
     if (

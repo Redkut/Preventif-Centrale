@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -9,7 +9,31 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { NocibeStoreData } from '../types/nocibe';
+import {
+  EQUIPMENT_CATEGORY_LABELS,
+  EquipmentCategory,
+  NocibeStoreData,
+} from '../types/nocibe';
+
+const LOT_SHORT_LABELS: Record<EquipmentCategory, string> = {
+  GTG: 'GTG',
+  SDMO: 'SDMO',
+  TURBO: 'Turbos',
+  AUXILIARY: 'Auxiliaires',
+  COMPRESSOR: 'Compresseurs',
+  BOILER: 'Chaudières',
+  OTHER: 'Autres',
+};
+
+const LOT_ORDER: EquipmentCategory[] = [
+  'GTG',
+  'SDMO',
+  'TURBO',
+  'AUXILIARY',
+  'COMPRESSOR',
+  'BOILER',
+  'OTHER',
+];
 
 interface FamilyAvailabilityItem {
   categoryKey: string;
@@ -26,14 +50,59 @@ interface Props {
 }
 
 export const DashboardCharts: React.FC<Props> = ({ data, familyAvailability }) => {
+  const [hiddenLots, setHiddenLots] = useState<Set<EquipmentCategory>>(() => new Set());
+
+  const meteredEquipments = useMemo(
+    () => data.equipments.filter((eq) => eq.hasHourCounter),
+    [data.equipments]
+  );
+
+  const availableLots = useMemo(() => {
+    const counts = new Map<EquipmentCategory, number>();
+    for (const eq of meteredEquipments) {
+      counts.set(eq.category, (counts.get(eq.category) ?? 0) + 1);
+    }
+    return LOT_ORDER.filter((cat) => counts.has(cat)).map((cat) => ({
+      category: cat,
+      label: LOT_SHORT_LABELS[cat],
+      fullLabel: EQUIPMENT_CATEGORY_LABELS[cat],
+      count: counts.get(cat) ?? 0,
+    }));
+  }, [meteredEquipments]);
+
+  const allSelected = hiddenLots.size === 0;
+  const noneSelected =
+    availableLots.length > 0 &&
+    availableLots.every((lot) => hiddenLots.has(lot.category));
+
+  const toggleLot = (category: EquipmentCategory) => {
+    setHiddenLots((prev) => {
+      const next = new Set(prev);
+      if (next.has(category)) {
+        next.delete(category);
+      } else {
+        next.add(category);
+      }
+      return next;
+    });
+  };
+
+  const toggleAllLots = () => {
+    if (allSelected) {
+      setHiddenLots(new Set(availableLots.map((lot) => lot.category)));
+    } else {
+      setHiddenLots(new Set());
+    }
+  };
+
   const equipmentHoursData = useMemo(() => {
-    return data.equipments
-      .filter((eq) => eq.hasHourCounter)
+    return meteredEquipments
+      .filter((eq) => !hiddenLots.has(eq.category))
       .map((eq) => ({
         code: eq.code,
         Actuel: Math.round(eq.currentHours ?? 0),
       }));
-  }, [data.equipments]);
+  }, [meteredEquipments, hiddenLots]);
 
   const availabilityData = useMemo(() => {
     return familyAvailability
@@ -56,13 +125,99 @@ export const DashboardCharts: React.FC<Props> = ({ data, familyAvailability }) =
       }}
     >
       <div className="card" style={{ marginBottom: 0 }}>
-        <h3 style={{ marginTop: 0, marginBottom: '12px', fontSize: '1rem' }}>
-          Tendance des heures de marche par équipement
-        </h3>
-        {equipmentHoursData.length === 0 ? (
-          <p style={{ color: '#64748b', fontSize: '0.9rem' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
+            marginBottom: '10px',
+          }}
+        >
+          <h3 style={{ margin: 0, fontSize: '1rem' }}>
+            Tendance des heures de marche par équipement
+          </h3>
+          {availableLots.length > 1 && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={toggleAllLots}
+              style={{ padding: '3px 8px', fontSize: '0.75rem' }}
+            >
+              {allSelected ? 'Tout décocher' : 'Tout cocher'}
+            </button>
+          )}
+        </div>
+
+        {availableLots.length > 0 && (
+          <div
+            role="group"
+            aria-label="Filtrer par lot d'équipements"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '6px 12px',
+              marginBottom: '12px',
+              paddingBottom: '10px',
+              borderBottom: '1px solid var(--border)',
+            }}
+          >
+            {availableLots.map((lot) => {
+              const checked = !hiddenLots.has(lot.category);
+              return (
+                <label
+                  key={lot.category}
+                  title={lot.fullLabel}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    fontSize: '0.78rem',
+                    fontWeight: checked ? 600 : 400,
+                    color: checked ? 'var(--text)' : 'var(--text-muted)',
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleLot(lot.category)}
+                    style={{
+                      width: '14px',
+                      height: '14px',
+                      margin: 0,
+                      accentColor: '#0284c7',
+                      cursor: 'pointer',
+                    }}
+                  />
+                  <span>
+                    {lot.label} ({lot.count})
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+
+        {meteredEquipments.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
             Aucun équipement avec compteur horaire.
           </p>
+        ) : noneSelected || equipmentHoursData.length === 0 ? (
+          <div
+            style={{
+              height: 240,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--text-muted)',
+              fontSize: '0.9rem',
+            }}
+          >
+            Cochez au moins un lot d&apos;équipements pour afficher le graphique.
+          </div>
         ) : (
           <div style={{ width: '100%', height: 240 }}>
             <ResponsiveContainer>

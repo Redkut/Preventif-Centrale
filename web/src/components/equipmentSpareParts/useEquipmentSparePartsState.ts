@@ -135,7 +135,7 @@ export function useEquipmentSparePartsState(
       if (s) {
         linked++;
         const needed = computeFleetQty(p, profile.cylinders, profile.fleetUnits);
-        if (s.qte_dispo < needed) rupture++;
+        if (s.qte_totale < needed) rupture++;
       } else {
         unmatched++;
       }
@@ -183,13 +183,13 @@ export function useEquipmentSparePartsState(
           return needed;
         case 'code_article':
           return part.code_article || '';
-        case 'qte_dispo':
-          return storePart ? storePart.qte_dispo : -1;
+        case 'qte_totale':
+          return storePart ? storePart.qte_totale : -1;
         case 'en_da_cmd':
           return storePart ? storePart.en_da + storePart.en_commande : -1;
         case 'toOrder':
           return storePart
-            ? Math.max(0, needed - storePart.qte_dispo - storePart.en_commande)
+            ? Math.max(0, needed - storePart.qte_totale - storePart.en_commande)
             : needed;
         case 'surplus':
           return computeSurplusQty(part, storePart, profile.cylinders, profile.fleetUnits);
