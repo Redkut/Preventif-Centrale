@@ -11,6 +11,12 @@ interface Props {
   storeParts: SparePart[];
   equipments?: Equipment[];
   onUpdateEquipmentSpareParts: (items: EquipmentSparePart[]) => void;
+  onLoadGtgCriticalParts?: (options: { adjustExistingStocks: boolean }) => Promise<{
+    addedParts: number;
+    adjustedStocks: number;
+    createdStoreItems: number;
+    syncedToCloud: boolean;
+  }>;
 }
 
 export function EquipmentSparePartsView({
@@ -18,6 +24,7 @@ export function EquipmentSparePartsView({
   storeParts,
   equipments = [],
   onUpdateEquipmentSpareParts,
+  onLoadGtgCriticalParts,
 }: Props) {
   const state = useEquipmentSparePartsState(
     equipmentSpareParts,
@@ -34,7 +41,11 @@ export function EquipmentSparePartsView({
 
   return (
     <div className="stack-16">
-      <EquipmentSparePartsToolbar state={state} actions={actions} />
+      <EquipmentSparePartsToolbar
+        state={state}
+        actions={actions}
+        onLoadGtgCriticalParts={onLoadGtgCriticalParts}
+      />
       <EquipmentSparePartsTable state={state} actions={actions} />
       <EquipmentSparePartsModals state={state} actions={actions} />
     </div>

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
   Download,
   FileJson,
   FileSpreadsheet,
@@ -9,9 +10,14 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldAlert,
   Upload,
   Wrench,
 } from 'lucide-react';
+import {
+  countSeededGtgCriticalParts,
+  GTG_CRITICAL_PARTS_SEED,
+} from '../../data/gtgCriticalPartsSeed';
 import { EquipmentNomenclatureFamilyId } from '../../types/nocibe';
 import { EquipmentSparePartsState } from './useEquipmentSparePartsState';
 import { EquipmentSparePartsActions } from './useEquipmentSparePartsActions';
@@ -19,9 +25,23 @@ import { EquipmentSparePartsActions } from './useEquipmentSparePartsActions';
 interface Props {
   state: EquipmentSparePartsState;
   actions: EquipmentSparePartsActions;
+  onLoadGtgCriticalParts?: (options: { adjustExistingStocks: boolean }) => Promise<{
+    addedParts: number;
+    adjustedStocks: number;
+    createdStoreItems: number;
+    syncedToCloud: boolean;
+  }>;
 }
 
-export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) => {
+export const EquipmentSparePartsToolbar: React.FC<Props> = ({
+  state,
+  actions,
+  onLoadGtgCriticalParts,
+}) => {
+  const [showCriticalModal, setShowCriticalModal] = useState(false);
+  const [adjustExistingStocks, setAdjustExistingStocks] = useState(false);
+  const [loadingCritical, setLoadingCritical] = useState(false);
+  const [criticalNotice, setCriticalNotice] = useState<string | null>(null);
   const {
     familyId, setFamilyId,
     query, setQuery,
@@ -189,8 +209,57 @@ export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) 
             <Plus size={15} />
             Ajouter une pièce
           </button>
+          {onLoadGtgCriticalParts && familyId === 'gtg' && (() => {
+            const loadedCritical = countSeededGtgCriticalParts(familyParts);
+            const isComplete = loadedCritical >= GTG_CRITICAL_PARTS_SEED.length;
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdjustExistingStocks(!isComplete);
+                  setShowCriticalModal(true);
+                }}
+                className={isComplete ? 'btn btn-ghost' : 'btn btn-primary'}
+                style={isComplete ? { border: '1px solid var(--border)' } : undefined}
+                title="Charger les 96 pièces critiques GTG (Goltens Req. 331040) et synchroniser avec Firestore"
+              >
+                <ShieldAlert size={15} />
+                Critiques GTG ({loadedCritical}/{GTG_CRITICAL_PARTS_SEED.length})
+              </button>
+            );
+          })()}
         </div>
       </div>
+
+      {criticalNotice && (
+        <div
+          className="card"
+          style={{
+            borderColor: 'var(--green)',
+            background: 'rgba(16, 185, 129, 0.1)',
+            color: 'var(--green)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            marginBottom: 0,
+            fontSize: 13,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <CheckCircle2 size={16} />
+            <span>{criticalNotice}</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setCriticalNotice(null)}
+            aria-label="Fermer la notification"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {importError && (
         <div
@@ -340,6 +409,89 @@ export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) 
           </div>
         </div>
       </div>
+
+      {showCriticalModal && onLoadGtgCriticalParts && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <div className="modal-header" style={{ padding: '0 0 12px', marginBottom: 12 }}>
+              <h3>Charger les 96 pièces critiques GTG</h3>
+              <button
+                type="button"
+                className="btn btn-ghost modal-close-btn"
+                onClick={() => !loadingCritical && setShowCriticalModal(false)}
+                aria-label="Fermer"
+              >
+                ×
+              </button>
+            </div>
+            <div style={{ fontSize: 13.5, lineHeight: 1.5, marginBottom: 14 }}>
+              <p style={{ marginBottom: 10 }}>
+                Source : <strong>Goltens Req. 331040</strong> (JO 26-2065, modèle 32/40).
+                Actuellement présentes :{' '}
+                <strong>
+                  {countSeededGtgCriticalParts(familyParts)} / {GTG_CRITICAL_PARTS_SEED.length}
+                </strong>{' '}
+                pièces critiques GTG.
+              </p>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  padding: 10,
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg)',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={adjustExistingStocks}
+                  onChange={(e) => setAdjustExistingStocks(e.target.checked)}
+                  style={{ marginTop: 3 }}
+                />
+                <span>
+                  Ajuster aussi les quantités en stock existantes avec les valeurs du PDF
+                  (Req. 331040). Laissez décoché pour préserver vos stocks magasin actuels.
+                </span>
+              </label>
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={loadingCritical}
+                onClick={() => setShowCriticalModal(false)}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={loadingCritical}
+                onClick={() => {
+                  setLoadingCritical(true);
+                  void onLoadGtgCriticalParts({ adjustExistingStocks })
+                    .then((res) => {
+                      setShowCriticalModal(false);
+                      setPage(1);
+                      const cloudMsg = res.syncedToCloud
+                        ? 'et synchronisées avec Firestore.'
+                        : '(enregistrées en local).';
+                      setCriticalNotice(
+                        `96 pièces critiques GTG chargées (${res.addedParts} ajoutée(s), ${res.createdStoreItems} article(s) magasin créé(s), ${res.adjustedStocks} stock(s) ajusté(s)) ${cloudMsg}`
+                      );
+                    })
+                    .finally(() => setLoadingCritical(false));
+                }}
+              >
+                {loadingCritical ? 'Chargement...' : 'Charger et synchroniser'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

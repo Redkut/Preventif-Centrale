@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyGtgCriticalPartsSeed,
+  countSeededGtgCriticalParts,
   GTG_CRITICAL_PARTS_SEED,
 } from '../../data/gtgCriticalPartsSeed';
 import { SparePart } from '../../types/nocibe';
@@ -41,6 +42,7 @@ describe('GTG critical parts seed (Goltens Req. 331040)', () => {
     const res = applyGtgCriticalPartsSeed([], existingStore);
     expect(res.equipmentParts).toHaveLength(96);
     expect(res.equipmentParts.every((p) => p.isCritical && p.familyId === 'gtg')).toBe(true);
+    expect(countSeededGtgCriticalParts(res.equipmentParts)).toBe(96);
     expect(res.adjustedStocks).toBe(1);
     expect(res.createdStoreItems).toBe(95);
 
@@ -56,5 +58,33 @@ describe('GTG critical parts seed (Goltens Req. 331040)', () => {
     expect(res2.addedParts).toBe(0);
     expect(res2.adjustedStocks).toBe(0);
     expect(res2.createdStoreItems).toBe(0);
+  });
+
+  it('préserve les stocks existants lorsque adjustExistingStocks vaut false', () => {
+    const existingStore: SparePart[] = [
+      {
+        code_article: 'MAG-FLAME',
+        famille: 'MOTEUR',
+        emplacement: 'A1',
+        unite_stockage: 'PCE',
+        qte_dispo: 12,
+        qte_reservee: 2,
+        qte_totale: 14,
+        en_da: 0,
+        en_commande: 0,
+        description: 'Flame ring L15000-120',
+      },
+    ];
+
+    expect(countSeededGtgCriticalParts([])).toBe(0);
+    const res = applyGtgCriticalPartsSeed([], existingStore, {
+      adjustExistingStocks: false,
+    });
+    expect(res.equipmentParts).toHaveLength(96);
+    expect(res.adjustedStocks).toBe(0);
+    expect(res.createdStoreItems).toBe(95);
+    const flame = res.storeParts.find((s) => s.code_article === 'MAG-FLAME');
+    expect(flame?.qte_totale).toBe(14);
+    expect(flame?.qte_dispo).toBe(12);
   });
 });

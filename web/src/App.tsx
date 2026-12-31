@@ -39,8 +39,12 @@ import {
 } from './data/sparePartsStorage';
 import {
   applyGtgCriticalPartsSeed,
+  countSeededGtgCriticalParts,
+  GTG_CRITICAL_PARTS_SEED,
   hasAppliedGtgCriticalSeed,
+  hasSyncedGtgCriticalSeed,
   markGtgCriticalSeedApplied,
+  markGtgCriticalSeedSynced,
 } from './data/gtgCriticalPartsSeed';
 import { removeOverride, saveOverride } from './domain/completion';
 import { buildWeeklyReadingEntries } from './domain/equipmentRelations';
@@ -164,17 +168,56 @@ export function App() {
       }
 
       // Application unique des 96 pièces critiques GTG (Goltens Req. 331040)
-      // avec ajustement ponctuel du stock correspondant.
-      if (!cancelled && !hasAppliedGtgCriticalSeed(uid ?? undefined)) {
-        const seeded = applyGtgCriticalPartsSeed(effectiveEquipment, effectiveSpare);
-        if (cancelled) return;
-        setSpareParts(seeded.storeParts);
-        setEquipmentSpareParts(seeded.equipmentParts);
-        await Promise.all([
-          saveSparePartsToIdb(seeded.storeParts, uid ?? undefined),
-          saveEquipmentSparePartsToIdb(seeded.equipmentParts, uid ?? undefined),
-        ]);
-        markGtgCriticalSeedApplied(uid ?? undefined);
+      // avec ajustement ponctuel du stock correspondant et synchro Firestore.
+      if (!cancelled) {
+        const seededCount = countSeededGtgCriticalParts(effectiveEquipment);
+        if (seededCount >= GTG_CRITICAL_PARTS_SEED.length) {
+          markGtgCriticalSeedApplied(uid ?? undefined);
+          if (uid) markGtgCriticalSeedSynced(uid);
+        } else if (uid ? !hasSyncedGtgCriticalSeed(uid) : !hasAppliedGtgCriticalSeed(undefined)) {
+          const shouldAdjustStock = !hasAppliedGtgCriticalSeed(uid ?? undefined) || seededCount === 0;
+          const seeded = applyGtgCriticalPartsSeed(effectiveEquipment, effectiveSpare, {
+            adjustExistingStocks: shouldAdjustStock,
+          });
+          if (cancelled) return;
+          setSpareParts(seeded.storeParts);
+          setEquipmentSpareParts(seeded.equipmentParts);
+          await Promise.all([
+            saveSparePartsToIdb(seeded.storeParts, uid ?? undefined),
+            saveEquipmentSparePartsToIdb(seeded.equipmentParts, uid ?? undefined),
+          ]);
+          markGtgCriticalSeedApplied(uid ?? undefined);
+
+          if (uid && !cancelled) {
+            const baseMeta = loadStoreData(uid).sparePartsMeta ?? DEFAULT_SPARE_PARTS_META;
+            const nextMeta: SparePartsMeta = {
+              ...baseMeta,
+              lastUpdatedAt: new Date().toISOString(),
+              lastUpdatedMonth: getCurrentMonthKey(),
+              lastImportFileName: baseMeta.lastImportFileName || 'Goltens Req. 331040 (stocks GTG)',
+            };
+            try {
+              setSpareSyncError(null);
+              setSpareSyncProgress({ label: 'Magasin global (critiques GTG)', done: 0, total: 1 });
+              await pushSparePartsChunked(uid, seeded.storeParts, nextMeta, (done, total) => {
+                setSpareSyncProgress({ label: 'Magasin global (critiques GTG)', done, total });
+              });
+              setSpareSyncProgress({ label: 'Pièces critiques GTG (96)', done: 0, total: 1 });
+              await pushEquipmentSparePartsChunked(uid, seeded.equipmentParts, (done, total) => {
+                setSpareSyncProgress({ label: 'Pièces critiques GTG (96)', done, total });
+              });
+              setData((prev) => ({ ...prev, sparePartsMeta: nextMeta }));
+              markGtgCriticalSeedSynced(uid);
+            } catch (err) {
+              console.error('[sync] échec synchronisation auto des 96 critiques GTG', err);
+              setSpareSyncError(
+                `Les 96 pièces critiques GTG ont été chargées localement mais la synchro Cloud a échoué : ${(err as Error)?.message || 'erreur Firestore'}`
+              );
+            } finally {
+              setSpareSyncProgress(null);
+            }
+          }
+        }
       }
     };
 
@@ -458,6 +501,55 @@ export function App() {
 
   const handleUpdateSparePartsMeta = (sparePartsMeta: SparePartsMeta) => {
     setData((prev) => ({ ...prev, sparePartsMeta }));
+  };
+
+  const handleLoadGtgCriticalParts = async (options: { adjustExistingStocks: boolean }) => {
+    const seeded = applyGtgCriticalPartsSeed(equipmentSpareParts, spareParts, options);
+    setSpareParts(seeded.storeParts);
+    setEquipmentSpareParts(seeded.equipmentParts);
+    await Promise.all([
+      saveSparePartsToIdb(seeded.storeParts, uid ?? undefined),
+      saveEquipmentSparePartsToIdb(seeded.equipmentParts, uid ?? undefined),
+    ]);
+    markGtgCriticalSeedApplied(uid ?? undefined);
+
+    let syncedToCloud = false;
+    if (uid) {
+      const nextMeta: SparePartsMeta = {
+        ...sparePartsMeta,
+        lastUpdatedAt: new Date().toISOString(),
+        lastUpdatedMonth: getCurrentMonthKey(),
+        lastImportFileName: sparePartsMeta.lastImportFileName || 'Goltens Req. 331040 (stocks GTG)',
+      };
+      setSpareSyncError(null);
+      try {
+        setSpareSyncProgress({ label: 'Magasin global (critiques GTG)', done: 0, total: 1 });
+        await pushSparePartsChunked(uid, seeded.storeParts, nextMeta, (done, total) => {
+          setSpareSyncProgress({ label: 'Magasin global (critiques GTG)', done, total });
+        });
+        setSpareSyncProgress({ label: 'Pièces critiques GTG (96)', done: 0, total: 1 });
+        await pushEquipmentSparePartsChunked(uid, seeded.equipmentParts, (done, total) => {
+          setSpareSyncProgress({ label: 'Pièces critiques GTG (96)', done, total });
+        });
+        setData((prev) => ({ ...prev, sparePartsMeta: nextMeta }));
+        markGtgCriticalSeedSynced(uid);
+        syncedToCloud = true;
+      } catch (err) {
+        console.error('[sync] échec envoi critiques GTG', err);
+        setSpareSyncError(
+          `Chargé en local, mais échec de synchronisation Cloud : ${(err as Error)?.message || 'erreur Firestore'}`
+        );
+      } finally {
+        setSpareSyncProgress(null);
+      }
+    }
+
+    return {
+      addedParts: seeded.addedParts,
+      adjustedStocks: seeded.adjustedStocks,
+      createdStoreItems: seeded.createdStoreItems,
+      syncedToCloud,
+    };
   };
 
   const handleUpdateEquipmentSpareParts = useCallback(
@@ -812,6 +904,7 @@ export function App() {
             syncProgress={spareSyncProgress}
             syncError={spareSyncError}
             onSyncToCloud={() => void syncAllSparePartsToCloud()}
+            onLoadGtgCriticalParts={handleLoadGtgCriticalParts}
             onUpdateSpareParts={handleUpdateSpareParts}
             onUpdateEquipmentSpareParts={handleUpdateEquipmentSpareParts}
             onUpdateMeta={handleUpdateSparePartsMeta}

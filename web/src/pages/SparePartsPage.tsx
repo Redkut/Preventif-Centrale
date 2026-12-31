@@ -38,6 +38,12 @@ interface Props {
   syncProgress?: { label?: string; done: number; total: number } | null;
   syncError?: string | null;
   onSyncToCloud?: () => void;
+  onLoadGtgCriticalParts?: (options: { adjustExistingStocks: boolean }) => Promise<{
+    addedParts: number;
+    adjustedStocks: number;
+    createdStoreItems: number;
+    syncedToCloud: boolean;
+  }>;
   onUpdateSpareParts: (items: SparePart[], nextMeta: SparePartsMeta) => void;
   onUpdateEquipmentSpareParts?: (items: EquipmentSparePart[]) => void;
   onUpdateMeta: (nextMeta: SparePartsMeta) => void;
@@ -55,6 +61,7 @@ export function SparePartsPage({
   syncProgress = null,
   syncError = null,
   onSyncToCloud,
+  onLoadGtgCriticalParts,
   onUpdateSpareParts,
   onUpdateEquipmentSpareParts,
   onUpdateMeta,
@@ -374,6 +381,7 @@ export function SparePartsPage({
           storeParts={spareParts}
           equipments={equipments}
           onUpdateEquipmentSpareParts={onUpdateEquipmentSpareParts ?? (() => {})}
+          onLoadGtgCriticalParts={onLoadGtgCriticalParts}
         />
       ) : (
         <>

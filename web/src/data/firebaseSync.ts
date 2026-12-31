@@ -339,6 +339,21 @@ export async function pushSparePartsChunked(
       ? String(meta.lastImportFileName).slice(0, 255)
       : null,
   });
+
+  if (typeof localStorage !== 'undefined') {
+    const remoteTs = meta.lastUpdatedAt ? String(meta.lastUpdatedAt).slice(0, 64) : '';
+    try {
+      if (remoteTs) {
+        localStorage.setItem(`nocibe_spare_meta_ts_${uid}`, remoteTs);
+        localStorage.setItem(`nocibe_spare_cache_${uid}`, JSON.stringify(items));
+      } else {
+        localStorage.removeItem(`nocibe_spare_meta_ts_${uid}`);
+        localStorage.removeItem(`nocibe_spare_cache_${uid}`);
+      }
+    } catch {
+      // Quota localStorage éventuel : ignorer sans bloquer
+    }
+  }
 }
 
 export async function loadSparePartsChunked(uid: string): Promise<{
@@ -460,11 +475,21 @@ export async function pushEquipmentSparePartsChunked(
     onProgress?.(i + 1, total);
   }
 
+  const clientUpdatedAt = new Date().toISOString().slice(0, 64);
   await upsertUserDoc(uid, 'equipmentSparePartsMeta', META_DOC_ID, {
     chunkCount: total,
     totalItems: Math.min(cleanItems.length, 100000),
-    clientUpdatedAt: new Date().toISOString().slice(0, 64),
+    clientUpdatedAt,
   });
+
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(`nocibe_eq_parts_meta_ts_${uid}`, clientUpdatedAt);
+      localStorage.setItem(`nocibe_eq_parts_cache_${uid}`, JSON.stringify(cleanItems));
+    } catch {
+      // Quota localStorage éventuel : ignorer sans bloquer
+    }
+  }
 }
 
 export async function loadEquipmentSparePartsChunked(

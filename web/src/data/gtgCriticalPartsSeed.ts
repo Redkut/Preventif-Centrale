@@ -12,6 +12,7 @@ export interface GtgCriticalSeedRow {
 
 export const GTG_CRITICAL_SEED_SOURCE = 'Goltens Req. 331040 (JO 26-2065, 30/12/2026)';
 export const GTG_CRITICAL_SEED_VERSION = 'nocibe_gtg_critical_seed_331040_v1';
+export const GTG_CRITICAL_SEED_SYNC_VERSION = 'nocibe_gtg_critical_seed_331040_synced_v2';
 
 /**
  * Liste complète des 96 pièces critiques GTG (Hyundai 32/40) issue du PDF
@@ -156,6 +157,12 @@ export function getGtgCriticalSeedStorageKey(userId?: string): string {
     : `${GTG_CRITICAL_SEED_VERSION}:local`;
 }
 
+export function getGtgCriticalSeedSyncStorageKey(userId?: string): string {
+  return userId
+    ? `${GTG_CRITICAL_SEED_SYNC_VERSION}:${encodeURIComponent(userId)}`
+    : `${GTG_CRITICAL_SEED_SYNC_VERSION}:local`;
+}
+
 export function hasAppliedGtgCriticalSeed(userId?: string): boolean {
   try {
     return localStorage.getItem(getGtgCriticalSeedStorageKey(userId)) === 'applied';
@@ -172,14 +179,58 @@ export function markGtgCriticalSeedApplied(userId?: string): void {
   }
 }
 
+export function hasSyncedGtgCriticalSeed(userId?: string): boolean {
+  try {
+    return localStorage.getItem(getGtgCriticalSeedSyncStorageKey(userId)) === 'synced';
+  } catch {
+    return false;
+  }
+}
+
+export function markGtgCriticalSeedSynced(userId?: string): void {
+  try {
+    localStorage.setItem(getGtgCriticalSeedSyncStorageKey(userId), 'synced');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/**
+ * Compte combien des 96 références critiques GTG (Goltens Req. 331040)
+ * sont déjà présentes et marquées `isCritical: true` dans la nomenclature GTG.
+ */
+export function countSeededGtgCriticalParts(
+  equipmentParts: EquipmentSparePart[]
+): number {
+  const presentCriticalRefs = new Set<string>();
+  for (const part of equipmentParts) {
+    if (part.familyId === 'gtg' && part.isCritical) {
+      presentCriticalRefs.add(part.manufacturerRef.trim().toUpperCase());
+    }
+  }
+  let count = 0;
+  for (const row of GTG_CRITICAL_PARTS_SEED) {
+    if (presentCriticalRefs.has(`${row.sectionNo}-${row.itemNo}`.toUpperCase())) {
+      count++;
+    }
+  }
+  return count;
+}
+
+export interface ApplyGtgCriticalSeedOptions {
+  /** Si true (défaut), ajuste aussi la quantité en stock des articles déjà existants. */
+  adjustExistingStocks?: boolean;
+}
+
 /**
  * Applique ponctuellement la liste des 96 pièces critiques GTG et ajuste
- * exceptionnellement les quantités en stock correspondantes dans le magasin.
+ * optionnellement les quantités en stock correspondantes dans le magasin.
  * Les lignes existantes hors de ce lot sont intégralement préservées.
  */
 export function applyGtgCriticalPartsSeed(
   existingEquipmentParts: EquipmentSparePart[],
-  existingStoreParts: SparePart[]
+  existingStoreParts: SparePart[],
+  options: ApplyGtgCriticalSeedOptions = {}
 ): {
   equipmentParts: EquipmentSparePart[];
   storeParts: SparePart[];
@@ -187,6 +238,7 @@ export function applyGtgCriticalPartsSeed(
   adjustedStocks: number;
   createdStoreItems: number;
 } {
+  const adjustExistingStocks = options.adjustExistingStocks ?? true;
   const nextStore = existingStoreParts.map((item) => ({ ...item }));
   const storeIndexByCode = new Map<string, number>();
   nextStore.forEach((item, idx) => {
@@ -230,14 +282,16 @@ export function applyGtgCriticalPartsSeed(
     const codeKey = linkedCode.trim().toUpperCase();
     const storeIdx = storeIndexByCode.get(codeKey);
     if (storeIdx !== undefined) {
-      const prev = nextStore[storeIdx];
-      if (prev.qte_totale !== row.stock || prev.qte_dispo !== Math.max(0, row.stock - prev.qte_reservee)) {
-        nextStore[storeIdx] = {
-          ...prev,
-          qte_totale: row.stock,
-          qte_dispo: Math.max(0, row.stock - prev.qte_reservee),
-        };
-        adjustedStocks++;
+      if (adjustExistingStocks) {
+        const prev = nextStore[storeIdx];
+        if (prev.qte_totale !== row.stock || prev.qte_dispo !== Math.max(0, row.stock - prev.qte_reservee)) {
+          nextStore[storeIdx] = {
+            ...prev,
+            qte_totale: row.stock,
+            qte_dispo: Math.max(0, row.stock - prev.qte_reservee),
+          };
+          adjustedStocks++;
+        }
       }
     } else {
       const newStoreItem: SparePart = {
