@@ -34,12 +34,15 @@ export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) 
     kpis,
     storeParts,
     sortedParts,
+    filters,
+    updateFilter,
     hasActiveFilters,
     resetAllFilters,
   } = state;
   const {
     handleJsonFileChange,
     handleExportJson,
+    handleExportFilteredExcel,
     handleExportMissingExcel,
     handleExportMissingPdf,
     handleDownloadImportTemplate,
@@ -242,6 +245,31 @@ export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) 
             Stock total &lt; besoin (parc {profile.fleetUnits} unité{profile.fleetUnits > 1 ? 's' : ''})
           </div>
         </div>
+        <button
+          type="button"
+          className={`kpi-card kpi-card-interactive${filters.status === 'CRITICAL' ? ' active' : ''}`}
+          aria-pressed={filters.status === 'CRITICAL'}
+          onClick={() =>
+            updateFilter('status', filters.status === 'CRITICAL' ? 'ALL' : 'CRITICAL')
+          }
+          title="Filtrer uniquement les pièces critiques"
+          style={{ textAlign: 'left', cursor: 'pointer' }}
+        >
+          <div className="kpi-label">Pièces critiques</div>
+          <div
+            className="kpi-value"
+            style={{ color: kpis.criticalShortOneGroup > 0 ? 'var(--red)' : 'var(--text)' }}
+          >
+            {kpis.criticalCount.toLocaleString('fr-FR')}
+          </div>
+          <div className={`kpi-sub${kpis.criticalShortOneGroup > 0 ? ' warn' : ''}`}>
+            {kpis.criticalShortOneGroup > 0
+              ? `${kpis.criticalShortOneGroup} < besoin 1 unité`
+              : filters.status === 'CRITICAL'
+                ? 'Filtre actif'
+                : 'Stock ≥ besoin 1 unité'}
+          </div>
+        </button>
       </div>
 
       {/* Filtres et Tableau */}
@@ -294,6 +322,16 @@ export const EquipmentSparePartsToolbar: React.FC<Props> = ({ state, actions }) 
             <span style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>
               {sortedParts.length} / {familyParts.length} pièces
             </span>
+            {hasActiveFilters && sortedParts.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handleExportFilteredExcel()}
+                title={`Exporter les ${sortedParts.length} pièce(s) filtrée(s) au format Excel (.xlsx)`}
+              >
+                <FileSpreadsheet size={14} /> Exporter filtré ({sortedParts.length})
+              </button>
+            )}
             {hasActiveFilters && (
               <button type="button" className="btn btn-ghost" onClick={resetAllFilters}>
                 <RotateCcw size={14} /> Réinitialiser filtres

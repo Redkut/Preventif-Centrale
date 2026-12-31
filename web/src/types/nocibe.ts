@@ -240,7 +240,17 @@ export interface NocibeStoreData {
   sparePartsMeta?: SparePartsMeta;
 }
 
-export type EquipmentNomenclatureFamilyId = 'gtg' | 'sdmo' | 'auxiliary' | 'compressor';
+export type EquipmentNomenclatureFamilyId =
+  | 'gtg'
+  | 'sdmo'
+  | 'turbo'
+  | 'hfo'
+  | 'lo'
+  | 'fcm'
+  | 'cent'
+  | 'auxiliary'
+  | 'compressor'
+  | 'other';
 
 export interface EquipmentNomenclatureProfile {
   id: EquipmentNomenclatureFamilyId;
@@ -268,4 +278,5 @@ export interface EquipmentSparePart {
   notes: string;
   code_article: string;
   matchSource?: EquipmentSparePartMatchSource;
+  isCritical?: boolean;
 }

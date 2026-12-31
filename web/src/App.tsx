@@ -37,6 +37,11 @@ import {
   saveEquipmentSparePartsToIdb,
   saveSparePartsToIdb,
 } from './data/sparePartsStorage';
+import {
+  applyGtgCriticalPartsSeed,
+  hasAppliedGtgCriticalSeed,
+  markGtgCriticalSeedApplied,
+} from './data/gtgCriticalPartsSeed';
 import { removeOverride, saveOverride } from './domain/completion';
 import { buildWeeklyReadingEntries } from './domain/equipmentRelations';
 import {
@@ -135,22 +140,41 @@ export function App() {
         loadEquipmentSparePartsFromIdb(uid ?? undefined),
       ]);
       if (cancelled) return;
-      setSpareParts(localSpare);
-      setEquipmentSpareParts(localEquipment);
+      let effectiveSpare = localSpare;
+      let effectiveEquipment = localEquipment;
+      setSpareParts(effectiveSpare);
+      setEquipmentSpareParts(effectiveEquipment);
 
-      if (!uid) return;
-      const [remoteSpare, remoteEquipment] = await Promise.all([
-        loadSparePartsChunked(uid),
-        loadEquipmentSparePartsChunked(uid),
-      ]);
-      if (cancelled) return;
-      if (remoteSpare !== null) {
-        setSpareParts(remoteSpare.items);
-        await saveSparePartsToIdb(remoteSpare.items, uid);
+      if (uid) {
+        const [remoteSpare, remoteEquipment] = await Promise.all([
+          loadSparePartsChunked(uid),
+          loadEquipmentSparePartsChunked(uid),
+        ]);
+        if (cancelled) return;
+        if (remoteSpare !== null) {
+          effectiveSpare = remoteSpare.items;
+          setSpareParts(effectiveSpare);
+          await saveSparePartsToIdb(effectiveSpare, uid);
+        }
+        if (remoteEquipment !== null) {
+          effectiveEquipment = remoteEquipment;
+          setEquipmentSpareParts(effectiveEquipment);
+          await saveEquipmentSparePartsToIdb(effectiveEquipment, uid);
+        }
       }
-      if (remoteEquipment !== null) {
-        setEquipmentSpareParts(remoteEquipment);
-        await saveEquipmentSparePartsToIdb(remoteEquipment, uid);
+
+      // Application unique des 96 pièces critiques GTG (Goltens Req. 331040)
+      // avec ajustement ponctuel du stock correspondant.
+      if (!cancelled && !hasAppliedGtgCriticalSeed(uid ?? undefined)) {
+        const seeded = applyGtgCriticalPartsSeed(effectiveEquipment, effectiveSpare);
+        if (cancelled) return;
+        setSpareParts(seeded.storeParts);
+        setEquipmentSpareParts(seeded.equipmentParts);
+        await Promise.all([
+          saveSparePartsToIdb(seeded.storeParts, uid ?? undefined),
+          saveEquipmentSparePartsToIdb(seeded.equipmentParts, uid ?? undefined),
+        ]);
+        markGtgCriticalSeedApplied(uid ?? undefined);
       }
     };
 

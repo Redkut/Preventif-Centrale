@@ -459,30 +459,48 @@ describe('equipmentSpareParts', () => {
     });
   });
 
-  it('expose les 4 familles de nomenclature et calcule fleetUnits dynamiquement', () => {
+  it('expose les familles de nomenclature complètes et calcule fleetUnits dynamiquement', () => {
     expect(EQUIPMENT_NOMENCLATURE_PROFILES.map((p) => p.id)).toEqual([
       'gtg',
       'sdmo',
+      'turbo',
+      'hfo',
+      'lo',
+      'fcm',
+      'cent',
       'auxiliary',
       'compressor',
+      'other',
     ]);
 
     const mockEquipments = [
-      { category: 'GTG' },
-      { category: 'GTG' },
-      { category: 'SDMO' },
-      { category: 'SDMO' },
-      { category: 'SDMO' },
-      { category: 'AUXILIARY' },
-      { category: 'COMPRESSOR' },
-      { category: 'COMPRESSOR' },
-    ] as Pick<Equipment, 'category'>[];
+      { category: 'GTG', code: 'GTG 1', name: 'HYUNDAI N°1' },
+      { category: 'GTG', code: 'GTG 2', name: 'HYUNDAI N°2' },
+      { category: 'SDMO', code: 'SDMO 1', name: 'GE SDMO 1' },
+      { category: 'SDMO', code: 'SDMO 2', name: 'GE SDMO 2' },
+      { category: 'SDMO', code: 'SDMO 3', name: 'GE SDMO 3' },
+      { category: 'TURBO', code: 'TURBO GTG 1', name: 'Turbocompresseur GTG 1' },
+      { category: 'AUXILIARY', code: 'HFO 1', name: 'HFO Separator 1' },
+      { category: 'AUXILIARY', code: 'LO 1', name: 'LO Separator 1' },
+      { category: 'AUXILIARY', code: 'LO 2', name: 'LO Separator 2' },
+      { category: 'AUXILIARY', code: 'FCM 1', name: 'Module FCM 1' },
+      { category: 'AUXILIARY', code: 'CENT 1', name: 'Centrifugeuse 1' },
+      { category: 'COMPRESSOR', code: 'COMP 7B', name: 'Compresseur 7 Bar' },
+      { category: 'COMPRESSOR', code: 'COMP 30B 1', name: 'Compresseur 30 Bar 1' },
+      { category: 'OTHER', code: 'KARCHER', name: 'Karcher' },
+    ] as Pick<Equipment, 'category' | 'code' | 'name'>[];
 
     const resolved = resolveNomenclatureProfiles(mockEquipments as Equipment[]);
     expect(resolved.find((p) => p.id === 'gtg')?.fleetUnits).toBe(2);
     expect(resolved.find((p) => p.id === 'sdmo')?.fleetUnits).toBe(3);
-    expect(resolved.find((p) => p.id === 'auxiliary')?.fleetUnits).toBe(1);
+    expect(resolved.find((p) => p.id === 'turbo')?.fleetUnits).toBe(1);
+    expect(resolved.find((p) => p.id === 'hfo')?.fleetUnits).toBe(1);
+    expect(resolved.find((p) => p.id === 'lo')?.fleetUnits).toBe(2);
+    expect(resolved.find((p) => p.id === 'fcm')?.fleetUnits).toBe(1);
+    expect(resolved.find((p) => p.id === 'cent')?.fleetUnits).toBe(1);
+    expect(resolved.find((p) => p.id === 'auxiliary')?.fleetUnits).toBe(5);
     expect(resolved.find((p) => p.id === 'compressor')?.fleetUnits).toBe(2);
+    expect(resolved.find((p) => p.id === 'other')?.fleetUnits).toBe(1);
   });
 
   it('préserve les pièces Cyl des familles GTG/SDMO lors de la normalisation multi-familles', () => {

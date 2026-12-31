@@ -127,11 +127,20 @@ export function useEquipmentSparePartsState(
     let linked = 0;
     let unmatched = 0;
     let rupture = 0;
+    let criticalCount = 0;
+    let criticalShortOneGroup = 0;
 
     for (const p of familyParts) {
       const s = p.code_article
         ? storeMap.get(p.code_article.trim().toUpperCase())
         : undefined;
+      if (p.isCritical) {
+        criticalCount++;
+        const neededOne = computeFleetQty(p, profile.cylinders, 1);
+        if (!s || s.qte_totale < neededOne) {
+          criticalShortOneGroup++;
+        }
+      }
       if (s) {
         linked++;
         const needed = computeFleetQty(p, profile.cylinders, profile.fleetUnits);
@@ -146,6 +155,8 @@ export function useEquipmentSparePartsState(
       linked,
       unmatched,
       rupture,
+      criticalCount,
+      criticalShortOneGroup,
     };
   }, [familyParts, storeMap, profile.cylinders, profile.fleetUnits]);
 

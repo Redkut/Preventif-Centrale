@@ -212,6 +212,7 @@ export const EquipmentSparePartsTable: React.FC<Props> = ({ state, actions }) =>
                       style={filterInputStyle}
                     >
                       <option value="ALL">Tous</option>
+                      <option value="CRITICAL">Pièces critiques</option>
                       <option value="LINKED">Liés au magasin</option>
                       <option value="UNMATCHED">Sans code article</option>
                       <option value="RUPTURE">Rupture / Sous-couverture</option>
@@ -290,7 +291,20 @@ export const EquipmentSparePartsTable: React.FC<Props> = ({ state, actions }) =>
                         </div>
                       </td>
                       <td>
-                        <div>{part.designation}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span>{part.designation}</span>
+                          {part.isCritical && (
+                            <span
+                              className={`gtg-badge ${
+                                storePart && storePart.qte_totale < qtyInstalled
+                                  ? 'gtg-badge-danger'
+                                  : 'gtg-badge-warning'
+                              }`}
+                            >
+                              Critique
+                            </span>
+                          )}
+                        </div>
                         {part.notes && (
                           <div className="gtg-subtext">
                             {part.notes}

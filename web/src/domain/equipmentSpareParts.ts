@@ -27,11 +27,46 @@ export const EQUIPMENT_NOMENCLATURE_PROFILES: EquipmentNomenclatureProfile[] = [
     fleetUnits: 8,
   },
   {
+    id: 'turbo',
+    label: 'Turbocompresseurs GTG',
+    subtitle: 'Turbocompresseurs des groupes GTG',
+    cylinders: 1,
+    fleetUnits: 4,
+  },
+  {
+    id: 'hfo',
+    label: 'Séparateurs HFO',
+    subtitle: 'Séparateurs HFO (Alfa Laval)',
+    cylinders: 1,
+    fleetUnits: 2,
+  },
+  {
+    id: 'lo',
+    label: 'Séparateurs LO',
+    subtitle: 'Séparateurs LO (Alfa Laval)',
+    cylinders: 1,
+    fleetUnits: 4,
+  },
+  {
+    id: 'fcm',
+    label: 'Modules FCM',
+    subtitle: 'Modules FCM (Alfa Laval)',
+    cylinders: 1,
+    fleetUnits: 4,
+  },
+  {
+    id: 'cent',
+    label: 'Centrifugeuses',
+    subtitle: 'Centrifugeuses (Alfa Laval)',
+    cylinders: 1,
+    fleetUnits: 2,
+  },
+  {
     id: 'auxiliary',
     label: 'Auxiliaires (Alfa Laval)',
-    subtitle: 'Séparateurs HFO/LO, Centrifugeuses & FCM',
+    subtitle: 'Tous les séparateurs HFO/LO, Centrifugeuses & FCM',
     cylinders: 1,
-    fleetUnits: 10,
+    fleetUnits: 12,
   },
   {
     id: 'compressor',
@@ -39,6 +74,13 @@ export const EQUIPMENT_NOMENCLATURE_PROFILES: EquipmentNomenclatureProfile[] = [
     subtitle: 'Compresseurs 7 Bar, 30 Bar & Service',
     cylinders: 1,
     fleetUnits: 6,
+  },
+  {
+    id: 'other',
+    label: 'Autres équipements',
+    subtitle: 'Karcher, Décanteur & Incinérateur',
+    cylinders: 1,
+    fleetUnits: 3,
   },
 ];
 
@@ -48,20 +90,46 @@ export const FAMILY_TO_EQUIPMENT_CATEGORY: Record<
 > = {
   gtg: 'GTG',
   sdmo: 'SDMO',
+  turbo: 'TURBO',
+  hfo: 'AUXILIARY',
+  lo: 'AUXILIARY',
+  fcm: 'AUXILIARY',
+  cent: 'AUXILIARY',
   auxiliary: 'AUXILIARY',
   compressor: 'COMPRESSOR',
+  other: 'OTHER',
 };
 
+function matchesAuxiliaryLot(
+  eq: Pick<Equipment, 'category'> & Partial<Pick<Equipment, 'code' | 'name'>>,
+  pattern: RegExp
+): boolean {
+  if (eq.category !== 'AUXILIARY') return false;
+  const label = `${eq.code ?? ''} ${eq.name ?? ''}`.trim();
+  return label.length > 0 && pattern.test(label);
+}
+
 export function resolveNomenclatureProfiles(
-  equipments?: Pick<Equipment, 'category'>[]
+  equipments?: (Pick<Equipment, 'category'> & Partial<Pick<Equipment, 'code' | 'name'>>)[]
 ): EquipmentNomenclatureProfile[] {
   if (!Array.isArray(equipments) || equipments.length === 0) {
     return EQUIPMENT_NOMENCLATURE_PROFILES;
   }
 
   return EQUIPMENT_NOMENCLATURE_PROFILES.map((profile) => {
-    const targetCategory = FAMILY_TO_EQUIPMENT_CATEGORY[profile.id];
-    const count = equipments.filter((eq) => eq.category === targetCategory).length;
+    let count = 0;
+    if (profile.id === 'hfo') {
+      count = equipments.filter((eq) => matchesAuxiliaryLot(eq, /\bHFO\b/i)).length;
+    } else if (profile.id === 'lo') {
+      count = equipments.filter((eq) => matchesAuxiliaryLot(eq, /\bLO\b/i)).length;
+    } else if (profile.id === 'fcm') {
+      count = equipments.filter((eq) => matchesAuxiliaryLot(eq, /\bFCM\b/i)).length;
+    } else if (profile.id === 'cent') {
+      count = equipments.filter((eq) => matchesAuxiliaryLot(eq, /\bCENT/i)).length;
+    } else {
+      const targetCategory = FAMILY_TO_EQUIPMENT_CATEGORY[profile.id];
+      count = equipments.filter((eq) => eq.category === targetCategory).length;
+    }
     return {
       ...profile,
       fleetUnits: count > 0 ? count : profile.fleetUnits,
@@ -71,6 +139,7 @@ export function resolveNomenclatureProfiles(
 
 export type EquipmentSparePartStatusFilter =
   | 'ALL'
+  | 'CRITICAL'
   | 'LINKED'
   | 'UNMATCHED'
   | 'RUPTURE'
@@ -688,6 +757,7 @@ export function filterEquipmentSpareParts(
       }
     }
 
+    if (filters.status === 'CRITICAL' && !part.isCritical) return false;
     if (filters.status === 'LINKED' && !storePart) return false;
     if (filters.status === 'UNMATCHED' && Boolean(part.code_article)) return false;
     if (filters.status === 'RUPTURE' && (!storePart || storePart.qte_totale >= needed)) {

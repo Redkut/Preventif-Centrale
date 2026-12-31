@@ -334,7 +334,7 @@ export function SparePartsPage({
             marginBottom: -2,
           }}
         >
-          Par Équipement ({equipmentSpareParts.length})
+          Générateur GTG ({equipmentSpareParts.length})
         </button>
       </div>
 

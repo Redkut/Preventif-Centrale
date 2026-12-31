@@ -1,5 +1,7 @@
 import React from 'react';
 import {
+  computeFleetQty,
+  computeSurplusQty,
   mergeEquipmentSpareParts,
   normalizeEquipmentSparePartsBaseQty,
   parseEquipmentNomenclatureWorkbook,
@@ -24,6 +26,7 @@ export function useEquipmentSparePartsActions(
     familyId,
     profile,
     familyParts,
+    sortedParts,
     storeMap,
     pendingImport,
     importMode,
@@ -311,10 +314,97 @@ export function useEquipmentSparePartsActions(
     }
   };
 
+  const handleExportFilteredExcel = async () => {
+    if (sortedParts.length === 0) return;
+    setImportError(null);
+    try {
+      const ExcelJS = (await import('exceljs')).default;
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet(profile.label.slice(0, 31));
+
+      sheet.columns = [
+        { header: 'Réf. Constructeur', key: 'manufacturerRef', width: 18 },
+        { header: 'Section', key: 'sectionNo', width: 12 },
+        { header: 'Sous-ensemble', key: 'subsystem', width: 26 },
+        { header: 'Désignation', key: 'designation', width: 32 },
+        { header: 'Critique', key: 'critical', width: 10 },
+        { header: 'Base', key: 'base', width: 10 },
+        { header: 'Qté installée (1 u.)', key: 'qtyInstalled', width: 16 },
+        { header: `Parc (${profile.fleetUnits} u.)`, key: 'fleetQty', width: 14 },
+        { header: 'Code Article Magasin', key: 'codeArticle', width: 18 },
+        { header: 'Stock Total', key: 'stockTotal', width: 12 },
+        { header: 'En DA', key: 'enDa', width: 9 },
+        { header: 'En Cmd', key: 'enCmd', width: 9 },
+        { header: 'À commander', key: 'toOrder', width: 13 },
+        { header: 'Surplus', key: 'surplus', width: 10 },
+        { header: 'Statut', key: 'status', width: 18 },
+        { header: 'Notes', key: 'notes', width: 34 },
+      ];
+
+      sheet.getRow(1).font = { bold: true };
+      sheet.views = [{ state: 'frozen', ySplit: 1 }];
+
+      for (const part of sortedParts) {
+        const storePart = part.code_article
+          ? storeMap.get(part.code_article.trim().toUpperCase())
+          : undefined;
+        const qtyInstalled = computeFleetQty(part, profile.cylinders, 1);
+        const needed = computeFleetQty(part, profile.cylinders, profile.fleetUnits);
+        const toOrder = storePart
+          ? Math.max(0, needed - storePart.qte_totale - storePart.en_commande)
+          : needed;
+        const surplus = computeSurplusQty(part, storePart, profile.cylinders, profile.fleetUnits);
+
+        let status = 'Non référencé';
+        if (storePart) {
+          if (storePart.qte_totale >= needed) status = 'Couvert';
+          else if (storePart.qte_totale <= 0) status = 'Rupture (0)';
+          else status = `Partiel (${storePart.qte_totale}/${needed})`;
+        }
+
+        sheet.addRow({
+          manufacturerRef: part.manufacturerRef,
+          sectionNo: part.sectionNo || '',
+          subsystem: part.subsystem || '',
+          designation: part.designation,
+          critical: part.isCritical ? 'Oui' : 'Non',
+          base: `${part.baseQtyType} × ${part.baseQty}`,
+          qtyInstalled,
+          fleetQty: needed,
+          codeArticle: part.code_article || '',
+          stockTotal: storePart ? storePart.qte_totale : '',
+          enDa: storePart ? storePart.en_da : '',
+          enCmd: storePart ? storePart.en_commande : '',
+          toOrder,
+          surplus,
+          status,
+          notes: part.notes || '',
+        });
+      }
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safeFamily = familyId.toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
+      a.href = url;
+      a.download = `export_filtre_${safeFamily}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setImportError(
+        `Erreur lors de l'export Excel du filtre : ${(err as Error).message}`
+      );
+    }
+  };
+
   return {
     handleFileChange,
     handleJsonFileChange,
     handleExportJson,
+    handleExportFilteredExcel,
     handleExportMissingExcel,
     handleExportMissingPdf,
     handleDownloadImportTemplate,
